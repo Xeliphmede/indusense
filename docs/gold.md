@@ -189,6 +189,36 @@ uv run indusense gold build [--batch-id <id>]   # (re)construire le gold d'un ba
 Reconstruire un batch remplace ses lignes gold et ses paramètres. La commande affiche les cibles, le découpage, les
 valeurs aberrantes et les paramètres train.
 
+## Notebook `gold.ipynb`
+
+Il reconstruit le gold du dernier batch typé (sans créer de nouveau batch), puis l'examine avant tout entraînement.
+Il est versionné avec ses sorties : réexécuter avant de committer
+(`uv run --with nbconvert jupyter nbconvert --to notebook --execute --inplace gold.ipynb`).
+
+| Section | Contenu |
+| --- | --- |
+| 1. Schéma | Migration Alembic et `check` |
+| 2. Construction | `build_gold` : volumes, cibles, découpage, paramètres train |
+| 3. Traçabilité | Une ligne gold reliée à sa ligne silver et bronze ; mesure relue depuis sa valeur standardisée |
+| 4. Découpage chronologique | Frise des périodes et zones tampons ; part de 1 par partie |
+| 5. Distribution des classes | Part de lignes à 1 par horizon et par partie |
+| 6. Valeurs aberrantes | Histogramme de chaque capteur avec ses bornes ; aberrantes par partie et incidents qui suivent |
+| 7. Valeurs NULL | NULL par colonne, première semaine de chaque machine et ensuite, avec leurs trois origines |
+| 8. Matrice de corrélation | Corrélations sur le train, paires redondantes (> 0,9), corrélation avec les cibles |
+| 9. Pouvoir séparateur | AUC des 20 variables les plus séparatrices pour la cible à 6 h |
+| 10. Anti-fuite | Gold recalculé sur les vraies données coupées avant un incident : aucun écart |
+| 11. Tests | Tests du gold |
+
+Constats principaux :
+
+- **13 paires de variables redondantes** (corrélation > 0,9) : la moyenne, le minimum et le maximum d'une même
+  fenêtre, surtout pour la tension. Garder la moyenne et l'écart-type suffirait.
+- **Les capteurs bougent ensemble** (température, tension, rotation et production corrélées de 0,4 à 0,7) :
+  probablement un effet machine, le scaler étant commun à toutes les machines.
+- **Corrélations faibles avec les cibles**, comme attendu pour un événement rare : `incidents_24h` (0,24 à 6 h, 0,44
+  à 24 h) et les indicateurs de valeur aberrante arrivent en tête. Les quatre cibles sont fortement corrélées
+  entre elles (0,49 entre 6 h et 24 h, 0,86 entre 18 h et 24 h).
+
 ## Points d'attention
 
 - **Cible = incident déclaré.** Un incident est une déclaration d'opérateur, pas une panne confirmée.
@@ -204,6 +234,8 @@ valeurs aberrantes et les paramètres train.
   qu'en train. Le modèle sera évalué sur des températures qu'il a moins vues.
 - **Classes déséquilibrées** (4,5 % de 1 à 6 h) : évaluer avec le rappel et le F1, pas l'exactitude.
 - **Dates en dur** : `TRAIN_END` et `VALIDATION_END` valent pour l'extraction juin 2025 → juin 2026.
+- **Variables redondantes** : 13 paires corrélées à plus de 0,9 (voir `gold.ipynb`), à élaguer avant un modèle
+  sensible à la colinéarité (régression logistique).
 - **Variables non encore ajoutées** : maintenance, caractéristiques des machines, production.
 
 ## Code
@@ -215,4 +247,5 @@ valeurs aberrantes et les paramètres train.
 | `scaling.py` | Z-score et bornes des valeurs aberrantes, ajustés sur le train |
 | `features.py` | Variables d'historique des incidents et de tendance des capteurs |
 | `dataset.py` | Calcul complet des lignes gold, sans accès à la base (utilisé par le test anti-fuite) |
+| `analysis.py` | Indicateurs de `gold.ipynb` : familles de colonnes, paires redondantes, AUC, valeurs NULL |
 | `schema.py`, `loader.py` | Tables gold ; lecture du silver et écriture du gold |

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from indusense.settings import PROJECT_ROOT
 from indusense.silver.casting import column_treatments
+from indusense.silver.dedup import DUPLICATE_RULE
 from indusense.silver.dedup import RULE as DEDUP_RULE
 from indusense.silver.schema import table_name
 
@@ -49,9 +50,12 @@ def utc(moment: datetime | None) -> str:
 def table_treatments(contract: dict, result, batch_size: int) -> list[str]:
     table = table_name(contract)
     key = contract["target"].get("natural_key") or []
-    dedup = (f"dédoublonnage sur la clé naturelle ({', '.join(f'`{k}`' for k in key)}) : {DEDUP_RULE} ; "
-             f"{result.rows_deduplicated} ligne(s) écartée(s), consignées dans `silver._duplicate` (ADR-004)"
-             if key else "pas de clé naturelle déclarée : aucun dédoublonnage")
+    duplicate_key = contract["target"].get("duplicate_key") or []
+    dedup = (f"dédoublonnage sur la clé naturelle ({', '.join(f'`{k}`' for k in key)}) : {DEDUP_RULE}"
+             + (f", puis sur la clé de doublon ({', '.join(f'`{k}`' for k in duplicate_key)}) : {DUPLICATE_RULE}"
+                if duplicate_key else "")
+             + f" ; {result.rows_deduplicated} ligne(s) écartée(s), consignées dans `silver._duplicate` (ADR-004)"
+             if key or duplicate_key else "pas de clé naturelle déclarée : aucun dédoublonnage")
     return [
         f"lecture des lignes de `bronze.{table}` du batch `{result.batch_id}`, dans l'ordre de `_id`",
         "typage de toutes les lignes en mémoire, toutes les erreurs collectées, avant la moindre écriture",

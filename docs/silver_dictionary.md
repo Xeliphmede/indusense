@@ -2,7 +2,7 @@
 
 > Fichier **généré** par `uv run indusense silver dictionary` (ou `silver.ipynb`) : ne pas le modifier à la main. Les descriptions et les unités viennent des contrats `config/bronze/*.json`, générés depuis les décisions de `bronze.ipynb` ; les statistiques, du batch silver indiqué.
 
-Batch décrit : `dc04cc10-13c2-41f5-a436-72886c642b50`, généré le 2026-11-27 à 16:04 UTC.
+Batch décrit : `dc04cc10-13c2-41f5-a436-72886c642b50`, généré le 2026-11-30 à 14:43 UTC.
 
 ## Unités
 
@@ -67,28 +67,29 @@ Observation (à confirmer par le métier) : `max_daily_capacity` vaut environ 16
 
 - **Source** : `datas/releves_incidents.csv`, via `bronze.releves_incidents`
 - **Clé naturelle** : `incident_id` (une ligne par clé et par batch, ADR-004)
-- **Lignes** (batch décrit) : 1245
+- **Clé de doublon** : `machine_id`, `date`, `time`, `type_surchauffe`, `type_baisse_pression`, `type_vibration`, `type_bruit_mecanique`, `type_surconsommation`, `type_blocage_mecanique`, `type_alarme_capteur`, `type_arret_urgence`, `type_defaut_qualite` (un même fait déclaré sous plusieurs clés naturelles : une seule ligne gardée, ADR-004)
+- **Lignes** (batch décrit) : 1242, après 3 doublon(s) écarté(s) (la ligne la plus complète, puis la première du fichier)
 
 | Colonne | Description | Type | Unité | Obligatoire | Donnée personnelle | NULL | Min | Max | Valeurs |
 | --- | --- | --- | --- | --- | --- | ---: | --- | --- | --- |
-| `incident_id` | Identifiant de l'incident (INC-000001...), référencé par maintenance.related_incident_id | TEXT |  | oui |  | 0.0 % |  |  | 1245 valeurs distinctes |
+| `incident_id` | Identifiant de l'incident (INC-000001...), référencé par maintenance.related_incident_id | TEXT |  | oui |  | 0.0 % |  |  | 1242 valeurs distinctes |
 | `date` | Date de déclaration (horloge UTC déclarée) | DATE |  | oui |  | 0.0 % | 2025-06-01 | 2026-06-08 |  |
 | `time` | Heure de déclaration HH:MM (horloge UTC déclarée) | TIME |  | oui |  | 0.0 % | 00:06:00 | 23:55:00 |  |
 | `operator_name` | Nom de l'opérateur, pseudonymisé à l'ingestion (HMAC-SHA256 salé) | VARCHAR(64) |  | oui | oui, pseudonymisée | 0.0 % |  |  | 15 pseudonymes distincts |
 | `machine_id` | Machine concernée, référence machine.machine_code | TEXT |  | oui |  | 0.0 % |  |  | 15 valeurs distinctes |
 | `severity` | Gravité déclarée (1 à 5) | INTEGER |  | oui |  | 0.0 % | 2 | 5 |  |
 | `operator_badge` | Matricule de l'opérateur, pseudonymisé à l'ingestion (HMAC-SHA256 salé) | VARCHAR(64) |  | oui | oui, pseudonymisée | 0.0 % |  |  | 10 pseudonymes distincts |
-| `comment` | Texte libre : peut contenir des données personnelles | TEXT |  | oui | oui | 0.0 % |  |  | 46 valeurs distinctes |
-| `shift` | Équipe de l'opérateur au moment de la déclaration (matin, apres-midi, nuit) | TEXT |  | oui |  | 0.0 % |  |  | matin (427), apres-midi (410), nuit (408) |
-| `type_surchauffe` | Vrai si l'incident relève du type « surchauffe » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1111), vrai (134) |
-| `type_baisse_pression` | Vrai si l'incident relève du type « baisse de pression » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1077), vrai (168) |
-| `type_vibration` | Vrai si l'incident relève du type « vibration » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1066), vrai (179) |
-| `type_bruit_mecanique` | Vrai si l'incident relève du type « bruit mécanique » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1038), vrai (207) |
-| `type_surconsommation` | Vrai si l'incident relève du type « surconsommation » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1096), vrai (149) |
-| `type_blocage_mecanique` | Vrai si l'incident relève du type « blocage mécanique » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1237), vrai (8) |
-| `type_alarme_capteur` | Vrai si l'incident relève du type « alarme capteur » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1030), vrai (215) |
-| `type_arret_urgence` | Vrai si l'incident relève du type « arrêt d'urgence » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1226), vrai (19) |
-| `type_defaut_qualite` | Vrai si l'incident relève du type « défaut qualité » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1064), vrai (181) |
+| `comment` | Texte libre : peut contenir des données personnelles | TEXT |  | oui | oui | 0.0 % |  |  | 45 valeurs distinctes |
+| `shift` | Équipe de l'opérateur au moment de la déclaration (matin, apres-midi, nuit) | TEXT |  | oui |  | 0.0 % |  |  | matin (427), apres-midi (409), nuit (406) |
+| `type_surchauffe` | Vrai si l'incident relève du type « surchauffe » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1108), vrai (134) |
+| `type_baisse_pression` | Vrai si l'incident relève du type « baisse de pression » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1074), vrai (168) |
+| `type_vibration` | Vrai si l'incident relève du type « vibration » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1063), vrai (179) |
+| `type_bruit_mecanique` | Vrai si l'incident relève du type « bruit mécanique » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1035), vrai (207) |
+| `type_surconsommation` | Vrai si l'incident relève du type « surconsommation » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1093), vrai (149) |
+| `type_blocage_mecanique` | Vrai si l'incident relève du type « blocage mécanique » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1234), vrai (8) |
+| `type_alarme_capteur` | Vrai si l'incident relève du type « alarme capteur » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1027), vrai (215) |
+| `type_arret_urgence` | Vrai si l'incident relève du type « arrêt d'urgence » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1224), vrai (18) |
+| `type_defaut_qualite` | Vrai si l'incident relève du type « défaut qualité » (un incident a 1 ou 2 types) | BOOLEAN |  | oui |  | 0.0 % |  |  | faux (1063), vrai (179) |
 
 Colonnes déclarées par le contrat, pas encore produites :
 
@@ -99,7 +100,7 @@ Colonnes déclarées par le contrat, pas encore produites :
 
 - **Source** : `datas/telemetry.csv`, via `bronze.telemetry`
 - **Clé naturelle** : `machine_id`, `timestamp` (une ligne par clé et par batch, ADR-004)
-- **Lignes** (batch décrit) : 134280, après 1346 doublon(s) écarté(s) (même clé naturelle : gardée la ligne la plus complète (le moins de NULL), puis la première du fichier)
+- **Lignes** (batch décrit) : 134280, après 1346 doublon(s) écarté(s) (la ligne la plus complète, puis la première du fichier)
 
 | Colonne | Description | Type | Unité | Obligatoire | Donnée personnelle | NULL | Min | Max | Valeurs |
 | --- | --- | --- | --- | --- | --- | ---: | --- | --- | --- |

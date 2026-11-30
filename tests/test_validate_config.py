@@ -84,6 +84,13 @@ def test_rule5_natural_key_references_declared_columns(contracts):
     assert (issue.pointer, issue.message) == ("target.natural_key[0]", "'ghost' is not a declared target_name")
 
 
+def test_rule5_duplicate_key_references_declared_columns(contracts):
+    contract = contracts["releves_incidents.json"]
+    contract["target"]["duplicate_key"] = ["machine_id", "ghost"]
+    [issue] = validate_contract("releves_incidents.json", contract)
+    assert (issue.rule, issue.pointer) == (5, "target.duplicate_key[1]")
+
+
 def test_rule6_type_and_silver_type_are_compatible(contracts):
     contract = copy.deepcopy(contracts["telemetry.json"])
     contract["columns"][1]["silver_type"] = "TIMESTAMP"

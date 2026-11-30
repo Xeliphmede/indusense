@@ -16,7 +16,6 @@ from sqlalchemy import Engine, text
 
 from indusense.bronze.contract import UNIT_LABELS
 from indusense.settings import PROJECT_ROOT
-from indusense.silver.dedup import RULE as DEDUP_RULE
 from indusense.silver.schema import SCHEMA, table_name
 
 DICTIONARY_PATH = PROJECT_ROOT / "docs" / "silver_dictionary.md"
@@ -126,8 +125,12 @@ def render_dictionary(contracts: dict[str, dict], engine: Engine, batch_id=None)
                       f"- **Source** : {source}, via `bronze.{table}`",
                       f"- **Clé naturelle** : {', '.join(f'`{k}`' for k in key) or 'aucune'}"
                       + (" (une ligne par clé et par batch, ADR-004)" if key else ""),
+                      *([f"- **Clé de doublon** : {', '.join(f'`{k}`' for k in contract['target']['duplicate_key'])}"
+                         f" (un même fait déclaré sous plusieurs clés naturelles : une seule ligne gardée, ADR-004)"]
+                        if contract["target"].get("duplicate_key") else []),
                       f"- **Lignes** (batch décrit) : {rows}"
-                      + (f", après {dropped} doublon(s) écarté(s) ({DEDUP_RULE})" if dropped else ""),
+                      + (f", après {dropped} doublon(s) écarté(s) (la ligne la plus complète, puis la première "
+                         f"du fichier)" if dropped else ""),
                       "",
                       "| Colonne | Description | Type | Unité | Obligatoire | Donnée personnelle | NULL | Min | Max "
                       "| Valeurs |",

@@ -52,6 +52,7 @@ de base aux contrats bronze. Les rapports d'exécution sont dans `artifacts/inge
 | `indusense.ipynb` | Démarche et cartes d'identité des trois fichiers de `datas/` |
 | `bronze.ipynb` | Ingestion bronze pas à pas : profils, décisions métier, contrats, validation, chargement, contrôles |
 | `silver.ipynb` | Pipeline complet, contrôles du typage et état des lieux des anomalies |
+| `gold.ipynb` | Gold du dernier batch : découpage, classes, valeurs aberrantes, NULL, corrélations, pouvoir séparateur, anti-fuite |
 
 Les notebooks sont versionnés avec leurs sorties : réexécuter avant de committer.
 

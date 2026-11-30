@@ -8,7 +8,7 @@ valider ne lève jamais d'exception, même sur une source illisible.
 | 2  | Unicité des target_name (colonnes + dérivées) |
 | 3  | operate_on_columns référence une colonne déclarée |
 | 4  | Pas de collision avec les colonnes ajoutées (<col>_type, hash, _batch_id...) |
-| 5  | natural_key référence des colonnes déclarées |
+| 5  | natural_key et duplicate_key référencent des colonnes déclarées |
 | 6  | Compatibilité type <-> silver_type |
 | 7  | source_name existe dans le fichier |
 | 8  | source_name est réellement fourni par les données |
@@ -104,10 +104,11 @@ def check_names(name: str, contract: dict) -> list[ValidationIssue]:
         added = type_column(entry["target_name"])
         if added in seen:
             issues.append(ValidationIssue(name, where, 4, f"type column '{added}' collides with {seen[added]}"))
-    # rule 5 : clé naturelle
-    for i, ref in enumerate(contract["target"]["natural_key"]):
-        if ref not in declared:
-            issues.append(ValidationIssue(name, f"target.natural_key[{i}]", 5, f"'{ref}' is not a declared target_name"))
+    # rule 5 : clé naturelle et clé de doublon
+    for key in ("natural_key", "duplicate_key"):
+        for i, ref in enumerate(contract["target"].get(key, [])):
+            if ref not in declared:
+                issues.append(ValidationIssue(name, f"target.{key}[{i}]", 5, f"'{ref}' is not a declared target_name"))
     # rule 6 : type <-> silver_type
     for i, entry in enumerate(columns):
         pattern = COMPATIBLE_SILVER_TYPES[entry["type"]]

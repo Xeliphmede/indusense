@@ -97,3 +97,28 @@ def test_every_loss_is_reported_with_its_bronze_row():
         ("_bronze_id", 12, 3), ("machine_id", 10, 1), ("temperature_c", 11, 2)]
     assert errors[0].reason == "lost in silver: no silver row for this bronze row"
     assert errors[1].reason == "lost in silver: stored 'MACH' (VARCHAR(4)) does not restore 'MACH-01'"
+
+
+EVENTS = {"target": {"table": "releves_incidents", "natural_key": ["incident_id"], "duplicate_key": ["machine_id"]},
+          "columns": [{"target_name": "incident_id", "type": "IDENTIFIER", "silver_type": "TEXT"},
+                      {"target_name": "machine_id", "type": "IDENTIFIER", "silver_type": "TEXT"}]}
+
+
+def event_frame(*rows) -> pd.DataFrame:
+    """Lignes (_id, _bronze_id, raw incident_id, raw machine_id, incident_id, machine_id, _kept_bronze_id,
+    _kept_row, _duplicate_key)."""
+    columns = ["_id", "_bronze_id", "incident_id" + BRONZE_SUFFIX, "machine_id" + BRONZE_SUFFIX, "incident_id",
+               "machine_id", "_kept_bronze_id", "_kept_row", "_duplicate_key"]
+    frame = pd.DataFrame(rows, columns=columns, dtype=object)
+    frame["_row_number"] = frame["_id"]
+    return frame
+
+
+def test_duplicate_dropped_by_the_duplicate_key_is_compared_on_that_key():
+    kept = (1, 1, "INC-1", "M-01", "INC-1", "M-01", None, None, None)
+    # écartée par la clé de doublon : son incident_id diffère, seule machine_id est comparée
+    same_event = (2, None, "INC-2", "M-01", "INC-1", "M-01", 1, 1, '{"machine_id": "M-01"}')
+    assert validate_fidelity(EVENTS, event_frame(kept, same_event)) == []
+    other_event = (2, None, "INC-2", "M-02", "INC-1", "M-01", 1, 1, '{"machine_id": "M-02"}')
+    assert [(e.column, e.bronze_id) for e in validate_fidelity(EVENTS, event_frame(kept, other_event))] == [
+        ("machine_id", 2)]

@@ -23,7 +23,7 @@ from indusense.silver.loader import BatchNotReady, cast_batch, cast_records
 pytestmark = pytest.mark.integration
 TEST_DB = "indusense_test_silver"
 EXPECTED_ROWS = {"machine": 15, "maintenance": 115, "releves_incidents": 1245, "telemetry": 135626}
-DUPLICATES = {"machine": 0, "maintenance": 0, "releves_incidents": 0, "telemetry": 1346}
+DUPLICATES = {"machine": 0, "maintenance": 0, "releves_incidents": 3, "telemetry": 1346}
 SILVER_ROWS = {table: rows - DUPLICATES[table] for table, rows in EXPECTED_ROWS.items()}
 
 
@@ -212,7 +212,8 @@ def test_telemetry_has_one_row_per_natural_key(engine, pipeline):
 
 
 def test_every_dropped_row_is_recorded_with_the_kept_one(engine, pipeline):
-    assert scalar(engine, "SELECT count(*) FROM silver._duplicate WHERE batch_id = :b", b=pipeline.batch_id) == 1346
+    assert scalar(engine, "SELECT count(*) FROM silver._duplicate WHERE batch_id = :b "
+                          "AND target_table = 'silver.telemetry'", b=pipeline.batch_id) == 1346
     # chaque ligne bronze est soit en silver, soit écartée au profit d'une ligne silver de même clé
     assert scalar(engine, """
         SELECT count(*) FROM bronze.telemetry b
@@ -226,6 +227,21 @@ def test_every_dropped_row_is_recorded_with_the_kept_one(engine, pipeline):
                           "AND kept_missing_values > missing_values", b=pipeline.batch_id) == 0
 
 
+def test_same_incident_declared_twice_is_kept_once(engine, pipeline):
+    # 3 paires d'incident_id : même machine, même instant, mêmes types (ADR-004, clé de doublon) ; la première gardée
+    with engine.connect() as conn:
+        pairs = conn.execute(text("""
+            SELECT b.incident_id, k.incident_id FROM silver._duplicate d
+            JOIN bronze.releves_incidents b ON b._id = d.bronze_id
+            JOIN bronze.releves_incidents k ON k._id = d.kept_bronze_id
+            WHERE d.batch_id = :b AND d.target_table = 'silver.releves_incidents' ORDER BY 1"""),
+                             {"b": pipeline.batch_id}).all()
+    assert [tuple(p) for p in pairs] == [("INC-000639", "INC-000638"), ("INC-000987", "INC-000986"),
+                                         ("INC-001053", "INC-001052")]
+    assert scalar(engine, """SELECT count(*) FROM (SELECT 1 FROM silver.releves_incidents WHERE _batch_id = :b
+                             GROUP BY machine_id, date, time HAVING count(*) > 1) d""", b=pipeline.batch_id) == 0
+
+
 def test_unique_constraint_on_natural_key(engine, pipeline):
     from sqlalchemy.exc import IntegrityError
 
@@ -233,7 +249,8 @@ def test_unique_constraint_on_natural_key(engine, pipeline):
         conn.execute(text("""INSERT INTO silver.telemetry (machine_id, timestamp, voltage_mean_v, pieces_produced,
                              _batch_id, _bronze_id, _cast_at)
                              SELECT machine_id, timestamp, voltage_mean_v, pieces_produced, _batch_id,
-                                    (SELECT bronze_id FROM silver._duplicate WHERE batch_id = :b LIMIT 1), now()
+                                    (SELECT bronze_id FROM silver._duplicate WHERE batch_id = :b
+                                     AND target_table = 'silver.telemetry' LIMIT 1), now()
                              FROM silver.telemetry WHERE _batch_id = :b LIMIT 1"""), {"b": pipeline.batch_id})
 
 
@@ -246,5 +263,6 @@ def test_data_dictionary(engine, pipeline, tmp_path):
     assert ("| `temperature_c` | Température moyenne de la machine sur l'heure | DOUBLE PRECISION | °C | non |  | "
             "0.7 % | 32 | 80 |  |") in text_
     assert "- **Lignes** (batch décrit) : 134280, après 1346 doublon(s) écarté(s)" in text_
-    assert "| `shift` |" in text_ and "matin (427), apres-midi (410), nuit (408)" in text_
+    assert "| `shift` |" in text_ and "matin (427), apres-midi (409), nuit (406)" in text_
     assert "- **Source** : `datas/machine.sql.txt` (table `machine`), via `bronze.machine`" in text_
+

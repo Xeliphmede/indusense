@@ -44,7 +44,11 @@
       "properties": {
         "schema": {"const": "bronze"},
         "table": {"$ref": "#/$defs/identifier"},
-        "natural_key": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}}
+        "natural_key": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}},
+        "duplicate_key": {
+          "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"},
+          "description": "Optionnelle : colonnes qui identifient un même fait déclaré plusieurs fois sous des clés naturelles différentes ; le silver n'en garde qu'une ligne (ADR-004)"
+        }
       }
     },
     "columns": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/column"}},

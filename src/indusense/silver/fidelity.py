@@ -12,11 +12,13 @@ du contrat, vérifie :
     approximation : un `DOUBLE PRECISION` ou un `NUMERIC` trop court est détecté ;
   - entier, booléen, date, heure, horodatage (étiqueté UTC, ADR-003), UUID : égal à la valeur lue dans le texte ;
   - vide en bronze si et seulement si `NULL` en silver ;
-  - ligne écartée comme doublon : sa clé naturelle doit restituer celle de la ligne gardée (c'était bien un doublon).
+  - ligne écartée comme doublon : la clé qui l'a écartée (clé naturelle ou clé de doublon, consignée dans
+    `silver._duplicate`) doit restituer celle de la ligne gardée (c'était bien un doublon).
 
 Une seule différence et le batch n'est pas gardé en silver (voir loader.py).
 """
 
+import json
 import uuid
 from datetime import date, time
 from decimal import Decimal
@@ -83,19 +85,26 @@ def dropped(frame: pd.DataFrame) -> pd.Series:
     return frame["_bronze_id"].isna() & frame["_kept_bronze_id"].notna()
 
 
+def applied_keys(contract: dict, df: pd.DataFrame) -> list[set[str]]:
+    """Colonnes de la clé qui a écarté chaque ligne : celles consignées dans `silver._duplicate` (`_duplicate_key`,
+    JSON), à défaut la clé naturelle du contrat."""
+    natural = set(contract["target"].get("natural_key") or [])
+    keys = df["_duplicate_key"] if "_duplicate_key" in df else [None] * len(df)
+    return [set(json.loads(k)) if isinstance(k, str) else natural for k in keys]
+
+
 def fidelity_schema(contract: dict) -> pa.DataFrameSchema:
     """Schéma pandera du rapprochement bronze/silver d'un contrat : présence de chaque ligne bronze (en silver ou
-    écartée comme doublon), puis une règle par colonne. Pour une ligne écartée, seule la clé naturelle est
+    écartée comme doublon), puis une règle par colonne. Pour une ligne écartée, seule la clé qui l'a écartée est
     comparée, à celle de la ligne gardée."""
-    key = set(contract["target"].get("natural_key") or [])
 
     def restores_column(entry):
         name = entry["target_name"]
-        compared = name in key
 
         def check(df):
-            return pd.Series([True if is_dropped and not compared else restores(raw, value, entry)
-                              for raw, value, is_dropped in zip(df[name + BRONZE_SUFFIX], df[name], dropped(df))],
+            return pd.Series([True if is_dropped and name not in key else restores(raw, value, entry)
+                              for raw, value, is_dropped, key in zip(df[name + BRONZE_SUFFIX], df[name], dropped(df),
+                                                                     applied_keys(contract, df))],
                              index=df.index, dtype=bool)
         return pa.Check(check, name=check_name(name), error=check_name(name))  # pandera rapporte `error`
 
@@ -119,6 +128,7 @@ def reconciliation_frame(conn, contract: dict, metadata, batch_id: uuid.UUID) ->
     names = [entry["target_name"] for entry in contract["columns"]]
     query = (select(bronze.c._id, bronze.c._row_number, silver.c._bronze_id, duplicate.c.kept_bronze_id.label(
                         "_kept_bronze_id"), kept.c._bronze_id.label("_kept_row"),
+                    duplicate.c.natural_key.label("_duplicate_key"),
                     *(bronze.c[n].label(n + BRONZE_SUFFIX) for n in names), *(silver.c[n] for n in names),
                     *(kept.c[n].label(n + "__kept") for n in names))
              .select_from(bronze.outerjoin(silver, silver.c._bronze_id == bronze.c._id)
@@ -171,6 +181,7 @@ def validate_fidelity(contract: dict, frame: pd.DataFrame) -> list:
 def check_fidelity(conn, contract: dict, metadata, batch_id: uuid.UUID) -> tuple[int, list]:
     """(nombre de valeurs vérifiées, erreurs) pour la table silver d'un contrat, relue dans la transaction `conn`."""
     frame = reconciliation_frame(conn, contract, metadata, batch_id)
-    removed = int(dropped(frame).sum())
-    checked = (len(frame) - removed) * len(contract["columns"]) + removed * len(contract["target"].get("natural_key") or [])
+    is_dropped = dropped(frame)
+    checked = (int((~is_dropped).sum()) * len(contract["columns"])
+               + sum(len(key) for key, gone in zip(applied_keys(contract, frame), is_dropped) if gone))
     return checked, validate_fidelity(contract, frame)

@@ -1,5 +1,5 @@
 {
-  "version": "2.1.0",
+  "version": "2.2.0",
   "kind": "BRONZE",
   "timezone": "UTC",
   "source": {
@@ -15,6 +15,20 @@
     "table": "releves_incidents",
     "natural_key": [
       "incident_id"
+    ],
+    "duplicate_key": [
+      "machine_id",
+      "date",
+      "time",
+      "type_surchauffe",
+      "type_baisse_pression",
+      "type_vibration",
+      "type_bruit_mecanique",
+      "type_surconsommation",
+      "type_blocage_mecanique",
+      "type_alarme_capteur",
+      "type_arret_urgence",
+      "type_defaut_qualite"
     ]
   },
   "columns": [

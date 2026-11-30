@@ -1,7 +1,7 @@
 # ADR-004 — Dédoublonnage silver : une ligne par clé naturelle, la plus complète
 
 - **Statut** : accepté
-- **Date** : 2026-11-27
+- **Date** : 2026-11-27, amendé le 2026-11-30 (clé de doublon)
 
 ## Contexte
 
@@ -63,3 +63,50 @@ gold compteraient l'heure deux fois.
   règle.
 - Le bronze reste intact : changer de règle ne demande que de retyper les batches
   (`uv run indusense silver cast <batch_id>`).
+
+## Amendement du 2026-11-30 — clé de doublon : un même incident déclaré deux fois
+
+### Contexte
+
+Dans `releves_incidents.csv`, `incident_id` est unique (1 245 lignes, 1 245 identifiants) : la clé naturelle
+n'écarte rien. Mais **3 paires** d'incidents ont la même machine, le même instant (`date` + `time`) et les mêmes
+types (`type_*`), sous deux `incident_id` différents, déclarés par deux opérateurs différents :
+
+| Gardé | Écarté | Machine | Instant | Type | Gravité (gardé / écarté) | Commentaires |
+| --- | --- | --- | --- | --- | --- | --- |
+| INC-000638 | INC-000639 | MACH-13 | 2025-12-12 01:15 | défaut qualité | 2 / 3 | « chute taux de production anormale » / « non-conformité dimensionnelle » |
+| INC-000986 | INC-000987 | MACH-13 | 2026-03-26 15:11 | défaut qualité | 3 / 3 | identiques |
+| INC-001052 | INC-001053 | MACH-05 | 2026-04-11 23:38 | arrêt d'urgence | 3 / 3 | « déclenché par opérateur » / « vibration critique » |
+
+Ce sont deux déclarations d'un même événement : les garder toutes deux compterait l'événement deux fois.
+
+### Décision
+
+1. Un contrat peut déclarer, à côté de sa `natural_key`, une **clé de doublon** `target.duplicate_key` : les
+   colonnes qui identifient un même fait déclaré sous plusieurs clés naturelles. Elle est validée comme la clé
+   naturelle (règle 5 : colonnes déclarées) et facultative.
+2. Pour `releves_incidents` : `duplicate_key` = `machine_id`, `date`, `time` et les neuf colonnes `type_*`. Deux
+   incidents de types différents au même instant sur la même machine restent deux incidents. La gravité, l'équipe,
+   l'opérateur et le commentaire n'en font pas partie : ils peuvent différer d'un déclarant à l'autre. Contrat
+   passé en version 2.2.0.
+3. **Même règle de choix** qu'en clé naturelle : la ligne la plus complète, puis la première du fichier. La clé
+   naturelle est appliquée d'abord, la clé de doublon ensuite, sur les lignes restantes.
+4. **Même traçabilité** : la ligne écartée est consignée dans `silver._duplicate`, avec la ligne gardée, le motif
+   « même clé de doublon » et, dans la colonne `natural_key`, la clé appliquée (ses colonnes et leurs valeurs).
+   Le contrôle de fidélité compare, pour chaque ligne écartée, les colonnes de la clé qui l'a écartée.
+5. `incident_id` reste la clé naturelle (contrainte d'unicité inchangée) : c'est l'identifiant référencé par
+   `maintenance.related_incident_id`.
+6. Migration `0009` : seul le commentaire de `silver._duplicate.natural_key` change. Les batches déjà typés sont
+   retypés (`uv run indusense silver cast <batch_id>`) pour appliquer la règle ; c'est fait pour les 8 batches
+   existants.
+
+### Conséquences
+
+- `silver.releves_incidents` a **1 242 lignes** par batch au lieu de 1 245 ; `silver._duplicate` explique les 3
+  lignes manquantes.
+- Rien n'est fusionné : pour INC-000638 / INC-000639, la gravité gardée est 2 alors que la déclaration écartée
+  disait 3, et le commentaire écarté est perdu en silver (il reste en bronze). Si la gravité maximale ou les deux
+  commentaires deviennent nécessaires, ce sera une opération déclarée, pas un changement de cette règle.
+- Aucun des 3 incidents écartés n'est référencé par une maintenance (`related_incident_id`).
+- Les cibles du gold (`docs/gold.md`) ne changent pas : elles valent 1 s'il y a au moins un incident dans la
+  fenêtre, et chaque incident écarté a son jumeau gardé au même instant.

@@ -1,0 +1,218 @@
+# Couche gold
+
+Le gold est le **jeu de données d'apprentissage** du modèle qui doit prédire une panne 6, 12, 18 ou 24 heures à
+l'avance. Une ligne par heure et par machine (`silver.telemetry`), avec :
+
+- un découpage chronologique train / validation / test ;
+- les mesures standardisées et un indicateur de valeur aberrante par capteur ;
+- 45 variables calculées sur le seul passé (historique des incidents, tendances des capteurs) ;
+- une cible par horizon.
+
+Il est construit par le pipeline, juste après le silver, sous le même `batch_id`.
+
+## Règles
+
+1. **Rien ne regarde le futur.** Les variables d'une ligne (machine, t) n'utilisent que des données d'instant
+   <= t ; seules les cibles regardent après t. Un test le vérifie (voir « Test anti-fuite »).
+2. **Tout ce qui est ajusté l'est sur le train** (scaler, bornes des valeurs aberrantes), puis appliqué tel quel au
+   reste, comme il le sera en production.
+3. **NULL plutôt que 0.** Une valeur que les données ne permettent pas de connaître est `NULL`, jamais 0 ni une
+   valeur imputée : cible dont la fenêtre dépasse la fin des données, mesure absente, variable dont la fenêtre
+   commence avant le début des données. Un 0 est toujours un fait observé (« aucun incident sur 24 h »).
+4. **Traçabilité** : chaque ligne garde `_silver_id` (= `silver.telemetry._bronze_id`) et `_batch_id`, donc son
+   fichier et son numéro de ligne d'origine.
+
+## Table `gold.ml_classification_features`
+
+| Colonnes | Type | Contenu |
+| --- | --- | --- |
+| `machine_id`, `timestamp` | TEXT, TIMESTAMPTZ | Machine et heure (clé naturelle, avec `_batch_id`) |
+| `split` | TEXT | `train`, `gap`, `validation` ou `test` |
+| `<mesure>_scaled` (5) | DOUBLE PRECISION | Température, pression, tension, rotation, pièces produites, standardisées (sans unité) |
+| `<capteur>_outlier` (4) | INTEGER | 1 si la mesure est une valeur aberrante, 0 sinon |
+| Historique des incidents (5) | DOUBLE PRECISION, INTEGER | Voir « Variables » |
+| Tendances des capteurs (40) | DOUBLE PRECISION | Voir « Variables » |
+| `target_failure_{6,12,18,24}h` (4) | INTEGER | 1 si un incident est déclaré sur la machine dans les h heures qui suivent, 0 sinon |
+| `_silver_id` | BIGINT | Clé primaire ; clé étrangère vers `silver.telemetry._bronze_id` (`ON DELETE CASCADE`) |
+| `_batch_id`, `_built_at` | UUID, TIMESTAMPTZ | Exécution d'ingestion bronze ; heure de construction |
+
+Les valeurs d'origine des mesures ne sont pas recopiées : elles restent en silver (jointure sur `_silver_id`), et
+`valeur = <mesure>_scaled × std + mean`. Les cibles, les indicateurs et `split` sont contraints par `CHECK`.
+
+`gold._scaler` donne, par batch et par mesure, les paramètres ajustés sur le train : `mean`, `std` (z-score),
+`outlier_low`, `outlier_high` (bornes des valeurs aberrantes), `train_rows`, `train_end`.
+
+## Cibles
+
+`target_failure_<h>h` vaut, pour la ligne (machine, t) :
+
+| Situation | Valeur |
+| --- | --- |
+| Un incident de la machine a lieu dans `]t, t + h]` | 1 |
+| Aucun incident dans `]t, t + h]` | 0 |
+| `t + h` dépasse la dernière heure de télémétrie du batch | NULL |
+
+L'instant d'un incident est `date` + `time` de `silver.releves_incidents`, lu en UTC
+([ADR-003](adr/003-fuseau-horaire.md)). Tous les incidents comptent, quels que soient leur gravité et leur type ;
+un incident déclaré deux fois n'est gardé qu'une fois par le silver ([ADR-004](adr/004-dedoublonnage-silver.md)).
+Les horizons sont emboîtés : un 1 à 6 h est aussi un 1 à 12, 18 et 24 h.
+
+## Découpage chronologique
+
+Les données sont des séries temporelles : deux heures consécutives d'une machine se ressemblent beaucoup. Un
+tirage aléatoire mettrait dans le train les voisines immédiates des heures de test, et le modèle paraîtrait bien
+meilleur qu'il ne l'est. Le découpage suit donc le temps :
+
+```
+2025-06-01                   2026-01-31 2026-02-01        2026-03-31 2026-04-01          2026-06-08
+    |----------- train -----------| gap |--- validation ---| gap |------- test -------|
+             8 mois                 24 h       2 mois         24 h   2 mois et 8 jours
+```
+
+- **Mêmes dates pour toutes les machines** : sinon le train verrait la période du test.
+- **Zone tampon `gap`** : les 24 heures avant chaque coupure. Leur cible regarde jusqu'à 24 h en avant, donc dans
+  la période suivante : elles ne servent ni à apprendre, ni à évaluer, ni à ajuster.
+- **Les variables peuvent regarder en arrière à travers une coupure** : une heure de validation utilise les 7 jours
+  qui précèdent, comme le modèle en production. Ce n'est pas une fuite.
+- `train` sert à apprendre, `validation` à régler le modèle (paramètres, seuil d'alerte), `test` à l'évaluation
+  finale, regardée une seule fois. Pour comparer des réglages à l'intérieur du train, utiliser une validation
+  glissante (`TimeSeriesSplit`), jamais un `KFold` aléatoire.
+
+Dates : `TRAIN_END`, `VALIDATION_END` et `GAP` dans `src/indusense/gold/split.py`.
+
+## Standardisation
+
+`<mesure>_scaled = (valeur - moyenne train) / écart-type train` (z-score, écart-type de population, comme
+`StandardScaler`), pour `temperature_c`, `pressure_bar`, `voltage_mean_v`, `rotation_mean_rpm` et
+`pieces_produced`. Un seul scaler par mesure, toutes machines confondues. Un `NULL` reste `NULL`.
+
+## Valeurs aberrantes
+
+Une mesure de capteur (température, pression, tension, rotation) est aberrante si elle sort des **bornes extrêmes
+de Tukey** calculées sur le train : `[Q1 - 3 IQR, Q3 + 3 IQR]`. `<capteur>_outlier` vaut alors 1 ; 0 sinon ; NULL
+si la mesure est absente. La valeur est signalée, jamais modifiée ni retirée.
+
+Le coefficient 3 (au lieu de 1,5) ne retient que les valeurs franchement anormales : à 1,5, la pression aurait
+1 521 lignes signalées, dont beaucoup de simples variations. Les valeurs **saturées**, collées à une borne du
+capteur (80 °C, 242 V, 1 100 et 1 900 tr/min, 154 lignes), sont toutes hors des bornes et donc signalées.
+
+## Variables
+
+### Historique des incidents
+
+Incidents de la même machine, d'instant <= t.
+
+| Colonne | Contenu | NULL si |
+| --- | --- | --- |
+| `hours_since_last_incident` | Heures depuis le dernier incident | aucun incident depuis le début des données |
+| `incidents_24h`, `incidents_7d` | Nombre d'incidents dans `]t - 24 h, t]`, `]t - 7 j, t]` | la fenêtre commence avant les données |
+| `last_incident_severity` | Gravité (1 à 5) du dernier incident | aucun incident depuis le début des données |
+| `max_severity_7d` | Gravité maximale dans `]t - 7 j, t]`, 0 s'il n'y en a aucun | la fenêtre commence avant les données |
+
+### Tendances des capteurs
+
+Pour chaque capteur (préfixes `temperature_`, `pressure_`, `voltage_`, `rotation_`), 10 variables calculées sur la
+mesure standardisée, donc en écarts-types :
+
+| Colonne | Contenu |
+| --- | --- |
+| `<capteur>_{mean,std,min,max}_6h` | Moyenne, écart-type (d'échantillon), minimum, maximum des 6 dernières heures, t compris |
+| `<capteur>_{mean,std,min,max}_24h` | Idem sur 24 heures |
+| `<capteur>_delta_24h` | Valeur à t moins la moyenne des 24 heures précédentes `[t - 24 h, t[` |
+| `<capteur>_slope_6h` | Pente des 6 dernières heures (moindres carrés), en écarts-types par heure |
+
+Les mesures absentes d'une fenêtre sont ignorées. Une variable vaut NULL si sa fenêtre commence avant la première
+heure de la machine, s'il ne reste aucune mesure (moins de 2 pour l'écart-type et la pente), ou si la mesure à t
+est absente (`delta_24h`).
+
+## Test anti-fuite
+
+`tests/test_gold_leakage.py` recalcule tout le gold sur des données **coupées à une date C**, avec les mêmes
+paramètres train. Pour chaque ligne d'instant <= C :
+
+- chaque variable, chaque indicateur et `split` doivent être identiques à ceux du gold complet : sinon, ils
+  dépendaient de données postérieures à C ;
+- chaque cible dont la fenêtre dépasse C doit être NULL, les autres identiques.
+
+Les coupures sont placées autour des dates du découpage et une minute avant des incidents, là où une variable qui
+lirait ne serait-ce qu'une heure d'avance serait prise en défaut. Le test tourne sur un batch synthétique et, en
+intégration, sur les vraies données. Il a été validé en introduisant volontairement trois fuites dans le code :
+chacune le fait échouer. Il vérifie aussi que modifier la validation, le test ou la zone tampon ne change pas les
+paramètres train.
+
+## Résultat sur le batch `dc04cc10-13c2-41f5-a436-72886c642b50`
+
+134 280 lignes : 15 machines, 8 952 heures chacune, sans trou ; 1 242 incidents.
+
+| `split` | Période | Lignes | 1 à 6 h | 1 à 24 h |
+| --- | --- | ---: | ---: | ---: |
+| `train` | 2025-06-01 → 2026-01-30 | 87 840 | 4,5 % | 16,6 % |
+| `gap` | 2026-01-31 et 2026-03-31 | 720 | 6,0 % | 19,4 % |
+| `validation` | 2026-02-01 → 2026-03-30 | 20 880 | 4,4 % | 15,9 % |
+| `test` | 2026-04-01 → 2026-06-08 | 24 840 | 4,9 % | 18,5 % |
+
+| Cible | Lignes à 1 | Part | NULL |
+| --- | ---: | ---: | ---: |
+| 6 h | 6 099 | 4,5 % | 90 |
+| 12 h | 11 859 | 8,8 % | 180 |
+| 18 h | 17 365 | 13,0 % | 270 |
+| 24 h | 22 547 | 16,8 % | 360 |
+
+| Mesure | Moyenne train | Écart-type train | Bornes des valeurs aberrantes | Lignes signalées |
+| --- | ---: | ---: | --- | ---: |
+| `temperature_c` | 49,03 °C | 5,17 | 21,83 → 76,18 | 43 |
+| `pressure_bar` | 199,78 bar | 2,33 | 190,74 → 209,03 | 768 |
+| `voltage_mean_v` | 227,64 V | 2,31 | 216,68 → 238,52 | 76 |
+| `rotation_mean_rpm` | 1 589,45 tr/min | 45,44 | 1 374,10 → 1 806,07 | 301 |
+| `pieces_produced` | 49,60 pièces/h | 24,57 | non contrôlée | — |
+
+**Premiers signaux** (cible à 6 h, chaque variable prise seule) :
+
+| Variable | Constat |
+| --- | --- |
+| Au moins une valeur aberrante sur l'heure (1 127 lignes) | incident dans les 6 h dans **68 %** des cas, contre 4,5 % en moyenne |
+| `incidents_24h` | 0,82 en moyenne avant un incident, 0,19 sinon (AUC 0,68) : les incidents arrivent en série |
+| `temperature_mean_24h`, `voltage_max_6h` | plus hautes avant un incident (AUC 0,62) |
+| `pressure_min_6h`, `pressure_mean_24h` | plus basses avant un incident (AUC 0,40 à 0,41, soit 0,6 en sens inverse) |
+| Variables de rotation | peu informatives (AUC entre 0,48 et 0,60) |
+
+Contrôles : les cibles, les variables d'incidents, celles de pression, les paramètres train et les indicateurs de
+valeur aberrante ont été recalculés indépendamment (SQL ou pandas) : aucun écart.
+
+## Utilisation
+
+```shell
+uv run indusense pipeline                       # bronze, silver puis gold d'un nouveau batch
+uv run indusense gold build [--batch-id <id>]   # (re)construire le gold d'un batch (défaut : le dernier typé)
+```
+
+Reconstruire un batch remplace ses lignes gold et ses paramètres. La commande affiche les cibles, le découpage, les
+valeurs aberrantes et les paramètres train.
+
+## Points d'attention
+
+- **Cible = incident déclaré.** Un incident est une déclaration d'opérateur, pas une panne confirmée.
+  L'[ADR-001](adr/001-definition-arret-machine.md) (statut « proposé ») définissait la cible à partir des
+  maintenances `reactive` : il est à mettre à jour pour acter ce choix.
+- **Incidents en série.** Un incident est souvent suivi d'un autre dans les 24 h : le modèle risque d'apprendre
+  surtout « il vient d'y avoir un incident ». Exclure les heures où la machine est déjà en panne reste à décider.
+- **Valeurs aberrantes, signal ou symptôme ?** Elles précèdent très souvent un incident, mais peuvent aussi marquer
+  une panne déjà en cours. À vérifier avant de s'y fier.
+- **Sens de `timestamp`.** Si la mesure de t couvre `[t, t + 1 h[`, elle chevauche la première heure de la fenêtre
+  cible. À confirmer avec le métier ; sinon, décaler la fenêtre à `]t + 1 h, t + 1 h + h]`.
+- **Saisonnalité.** Un an de données : la température est plus basse d'un demi-écart-type en validation et en test
+  qu'en train. Le modèle sera évalué sur des températures qu'il a moins vues.
+- **Classes déséquilibrées** (4,5 % de 1 à 6 h) : évaluer avec le rappel et le F1, pas l'exactitude.
+- **Dates en dur** : `TRAIN_END` et `VALIDATION_END` valent pour l'extraction juin 2025 → juin 2026.
+- **Variables non encore ajoutées** : maintenance, caractéristiques des machines, production.
+
+## Code
+
+| Module (`src/indusense/gold/`) | Rôle |
+| --- | --- |
+| `labels.py` | Cibles de panne par horizon |
+| `split.py` | Découpage chronologique et zone tampon |
+| `scaling.py` | Z-score et bornes des valeurs aberrantes, ajustés sur le train |
+| `features.py` | Variables d'historique des incidents et de tendance des capteurs |
+| `dataset.py` | Calcul complet des lignes gold, sans accès à la base (utilisé par le test anti-fuite) |
+| `schema.py`, `loader.py` | Tables gold ; lecture du silver et écriture du gold |

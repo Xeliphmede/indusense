@@ -9,10 +9,13 @@ Historique des incidents (silver.releves_incidents, incidents d'instant <= t, m�
 
 Tendances des capteurs (mesures standardisées, donc en écarts-types), pour chaque mesure de SENSORS :
 
-- `<mesure>_{mean,std,min,max}_{6h,24h}` : moyenne, écart-type (échantillon), minimum et maximum des heures
-  `]t - W, t]` (les W dernières mesures, t compris) ;
+- `<mesure>_{mean,std}_{6h,24h}` : moyenne et écart-type (échantillon) des heures `]t - W, t]` (les W dernières
+  mesures, t compris) ;
 - `<mesure>_delta_24h` : valeur à t moins la moyenne des 24 heures précédentes `[t - 24 h, t[` ;
 - `<mesure>_slope_6h` : pente (moindres carrés) des 6 dernières heures, en écarts-types par heure.
+
+Variables redondantes retirées (corrélation > 0,9 sur le train, voir docs/feature_selection.md) : le minimum et le
+maximum de chaque fenêtre (redondants avec la moyenne), et `voltage_mean_6h` (0,93 avec `voltage_mean_v_scaled`).
 
 Règle NULL plutôt que 0 : une variable vaut NULL quand sa fenêtre commence avant le début des données de la
 machine (historique incomplet), ou quand elle n'a pas assez de valeurs (aucune mesure ; moins de 2 pour l'écart-type
@@ -32,7 +35,8 @@ HOUR = timedelta(hours=1)
 SENSORS = {"temperature": "temperature_c", "pressure": "pressure_bar", "voltage": "voltage_mean_v",
            "rotation": "rotation_mean_rpm"}  # préfixe de la variable -> mesure standardisée
 WINDOWS = {"6h": 6, "24h": 24}  # suffixe -> heures
-STATISTICS = {"mean": "moyenne", "std": "écart-type (échantillon)", "min": "minimum", "max": "maximum"}
+STATISTICS = {"mean": "moyenne", "std": "écart-type (échantillon)"}
+REDUNDANT = {"voltage_mean_6h"}  # corrélée à 0,93 avec voltage_mean_v_scaled
 INCIDENT_WINDOWS = {"24h": timedelta(hours=24), "7d": timedelta(days=7)}
 
 INCIDENT_FEATURES = {
@@ -62,7 +66,7 @@ def sensor_features() -> dict[str, str]:
                                            f"([timestamp - 24 h, timestamp[), en écarts-types")
         features[f"{prefix}_slope_6h"] = (f"Pente (moindres carrés) de {scaled_column(measure)} sur les 6 dernières "
                                           f"heures, en écarts-types par heure")
-    return features
+    return {name: comment for name, comment in features.items() if name not in REDUNDANT}
 
 
 FEATURE_COLUMNS = list(INCIDENT_FEATURES) + list(sensor_features())

@@ -5,7 +5,7 @@ l'avance. Une ligne par heure et par machine (`silver.telemetry`), avec :
 
 - un découpage chronologique train / validation / test ;
 - les mesures standardisées et un indicateur de valeur aberrante par capteur ;
-- 45 variables calculées sur le seul passé (historique des incidents, tendances des capteurs) ;
+- 28 variables calculées sur le seul passé (historique des incidents, tendances des capteurs) ;
 - une cible par horizon.
 
 Il est construit par le pipeline, juste après le silver, sous le même `batch_id`.
@@ -31,7 +31,7 @@ Il est construit par le pipeline, juste après le silver, sous le même `batch_i
 | `<mesure>_scaled` (5) | DOUBLE PRECISION | Température, pression, tension, rotation, pièces produites, standardisées (sans unité) |
 | `<capteur>_outlier` (4) | INTEGER | 1 si la mesure est une valeur aberrante, 0 sinon |
 | Historique des incidents (5) | DOUBLE PRECISION, INTEGER | Voir « Variables » |
-| Tendances des capteurs (40) | DOUBLE PRECISION | Voir « Variables » |
+| Tendances des capteurs (23) | DOUBLE PRECISION | Voir « Variables » |
 | `target_failure_{6,12,18,24}h` (4) | INTEGER | 1 si un incident est déclaré sur la machine dans les h heures qui suivent, 0 sinon |
 | `_silver_id` | BIGINT | Clé primaire ; clé étrangère vers `silver.telemetry._bronze_id` (`ON DELETE CASCADE`) |
 | `_batch_id`, `_built_at` | UUID, TIMESTAMPTZ | Exécution d'ingestion bronze ; heure de construction |
@@ -111,19 +111,24 @@ Incidents de la même machine, d'instant <= t.
 
 ### Tendances des capteurs
 
-Pour chaque capteur (préfixes `temperature_`, `pressure_`, `voltage_`, `rotation_`), 10 variables calculées sur la
+Pour chaque capteur (préfixes `temperature_`, `pressure_`, `voltage_`, `rotation_`), 6 variables calculées sur la
 mesure standardisée, donc en écarts-types :
 
 | Colonne | Contenu |
 | --- | --- |
-| `<capteur>_{mean,std,min,max}_6h` | Moyenne, écart-type (d'échantillon), minimum, maximum des 6 dernières heures, t compris |
-| `<capteur>_{mean,std,min,max}_24h` | Idem sur 24 heures |
+| `<capteur>_mean_6h`, `<capteur>_std_6h` | Moyenne et écart-type (d'échantillon) des 6 dernières heures, t compris |
+| `<capteur>_mean_24h`, `<capteur>_std_24h` | Idem sur 24 heures |
 | `<capteur>_delta_24h` | Valeur à t moins la moyenne des 24 heures précédentes `[t - 24 h, t[` |
 | `<capteur>_slope_6h` | Pente des 6 dernières heures (moindres carrés), en écarts-types par heure |
 
 Les mesures absentes d'une fenêtre sont ignorées. Une variable vaut NULL si sa fenêtre commence avant la première
 heure de la machine, s'il ne reste aucune mesure (moins de 2 pour l'écart-type et la pente), ou si la mesure à t
 est absente (`delta_24h`).
+
+Variables redondantes retirées (corrélation > 0,9 sur le train, migration `0011`) : le minimum et le maximum de
+chaque fenêtre, redondants avec la moyenne, et `voltage_mean_6h`, corrélée à 0,93 avec `voltage_mean_v_scaled`. Il
+reste 23 tendances, et aucune paire de variables au-dessus de 0,9 (la plus forte : 0,85). Méthode :
+[`feature_selection.md`](feature_selection.md).
 
 ## Test anti-fuite
 
@@ -172,8 +177,8 @@ paramètres train.
 | --- | --- |
 | Au moins une valeur aberrante sur l'heure (1 127 lignes) | incident dans les 6 h dans **68 %** des cas, contre 4,5 % en moyenne |
 | `incidents_24h` | 0,82 en moyenne avant un incident, 0,19 sinon (AUC 0,68) : les incidents arrivent en série |
-| `temperature_mean_24h`, `voltage_max_6h` | plus hautes avant un incident (AUC 0,62) |
-| `pressure_min_6h`, `pressure_mean_24h` | plus basses avant un incident (AUC 0,40 à 0,41, soit 0,6 en sens inverse) |
+| `temperature_mean_24h`, `voltage_mean_v_scaled` | plus hautes avant un incident (AUC 0,62) |
+| `pressure_mean_24h`, `pressure_bar_scaled` | plus basses avant un incident (AUC 0,41 et 0,43, soit environ 0,58 en sens inverse) |
 | Variables de rotation | peu informatives (AUC entre 0,48 et 0,60) |
 
 Contrôles : les cibles, les variables d'incidents, celles de pression, les paramètres train et les indicateurs de
@@ -204,15 +209,15 @@ Il est versionné avec ses sorties : réexécuter avant de committer
 | 5. Distribution des classes | Part de lignes à 1 par horizon et par partie |
 | 6. Valeurs aberrantes | Histogramme de chaque capteur avec ses bornes ; aberrantes par partie et incidents qui suivent |
 | 7. Valeurs NULL | NULL par colonne, première semaine de chaque machine et ensuite, avec leurs trois origines |
-| 8. Matrice de corrélation | Corrélations sur le train, paires redondantes (> 0,9), corrélation avec les cibles |
+| 8. Matrice de corrélation | Corrélations sur le train, contrôle de l'absence de paire redondante (> 0,9), corrélation avec les cibles |
 | 9. Pouvoir séparateur | AUC des 20 variables les plus séparatrices pour la cible à 6 h |
 | 10. Anti-fuite | Gold recalculé sur les vraies données coupées avant un incident : aucun écart |
 | 11. Tests | Tests du gold |
 
 Constats principaux :
 
-- **13 paires de variables redondantes** (corrélation > 0,9) : la moyenne, le minimum et le maximum d'une même
-  fenêtre, surtout pour la tension. Garder la moyenne et l'écart-type suffirait.
+- **Aucune paire redondante** : après le retrait des minima, maxima et de `voltage_mean_6h`, la plus forte
+  corrélation entre deux variables est 0,85 (`voltage_mean_v_scaled` et `voltage_mean_24h`).
 - **Les capteurs bougent ensemble** (température, tension, rotation et production corrélées de 0,4 à 0,7) :
   probablement un effet machine, le scaler étant commun à toutes les machines.
 - **Corrélations faibles avec les cibles**, comme attendu pour un événement rare : `incidents_24h` (0,24 à 6 h, 0,44
@@ -234,8 +239,8 @@ Constats principaux :
   qu'en train. Le modèle sera évalué sur des températures qu'il a moins vues.
 - **Classes déséquilibrées** (4,5 % de 1 à 6 h) : évaluer avec le rappel et le F1, pas l'exactitude.
 - **Dates en dur** : `TRAIN_END` et `VALIDATION_END` valent pour l'extraction juin 2025 → juin 2026.
-- **Variables redondantes** : 13 paires corrélées à plus de 0,9 (voir `gold.ipynb`), à élaguer avant un modèle
-  sensible à la colinéarité (régression logistique).
+- **Sélection des variables** : les redondances sont retirées ; la suite (modèle de référence, ablation par
+  famille, importance par permutation) est décrite dans [`feature_selection.md`](feature_selection.md).
 - **Variables non encore ajoutées** : maintenance, caractéristiques des machines, production.
 
 ## Code

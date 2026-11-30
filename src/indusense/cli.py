@@ -4,12 +4,14 @@
 - `indusense bronze validate [CONTRAT ...]` : valide les contrats bronze (par défaut `config/bronze/*.json`)
   contre leur schéma et les fichiers réels, sans rien lire ni écrire d'autre ; code de sortie 1 s'il y a
   un problème ;
-- `indusense pipeline` : ingestion bronze des fichiers puis typage silver de ce batch ; code de sortie 1 si une
-  étape échoue (les erreurs de cast sont listées) ;
+- `indusense pipeline` : ingestion bronze des fichiers, typage silver puis construction gold de ce batch ; code de
+  sortie 1 si une étape échoue (les erreurs de cast sont listées) ;
 - `indusense silver cast BATCH_ID` : (re)type en silver un batch bronze existant, par exemple après correction
   d'un contrat ;
 - `indusense silver dictionary [--batch-id BATCH_ID]` : régénère le dictionnaire de données silver
-  (docs/silver_dictionary.md) à partir des contrats et du dernier batch typé.
+  (docs/silver_dictionary.md) à partir des contrats et du dernier batch typé ;
+- `indusense gold build [--batch-id BATCH_ID]` : (re)construit le gold d'un batch silver (défaut : le dernier typé
+  avec succès) : télémétrie standardisée, découpage chronologique, variables et cibles de panne à 6, 12, 18 et 24 h.
 """
 
 import argparse
@@ -25,7 +27,7 @@ def cards(argv: list[str]) -> int:
         prog="indusense",
         description=f"Écrit la carte d'identité Markdown (et le profil JSON) de chaque fichier (CSV ou script SQL) dans "
         f"{ARTIFACTS_DIR}/<AAAAMMJJ>/<nom_fichier>_<HHMMSS>.md et affiche son chemin. "
-        f"Voir aussi : indusense bronze validate, indusense pipeline, indusense silver cast.",
+        f"Voir aussi : indusense bronze validate, indusense pipeline, indusense silver cast, indusense gold build.",
     )
     parser.add_argument("files", nargs="+", type=Path, metavar="FICHIER", help="fichier CSV ou script SQL")
     args = parser.parse_args(argv)
@@ -109,8 +111,44 @@ def pipeline(argv: list[str]) -> int:
     if result.silver:
         print_results("silver", result.silver)
         print(f"rapport des traitements : {result.silver[0].report}")
+    if result.gold:
+        print_gold(result.gold)
     print_cast_errors(result.cast_errors)
     return 0 if result.succeeded else 1
+
+
+def print_gold(result) -> None:
+    print(f"gold\n  {result.target_table:28} {result.rows_inserted:>8} ligne(s), batch {result.batch_id}")
+    for hours, positives in result.positives.items():
+        print(f"  cible {hours:>2} h : {positives} ligne(s) à 1, {result.unknown[hours]} à NULL (fenêtre hors données)")
+    print("  découpage : " + ", ".join(f"{name} {rows}" for name, rows in result.splits.items()))
+    print("  valeurs aberrantes : " + ", ".join(f"{column} {rows}" for column, rows in result.outliers.items()))
+    for s in result.scalers:
+        print(f"  z-score {s.column:18} moyenne {s.mean:10.4f}  écart-type {s.std:8.4f}  ({s.rows} valeurs train)")
+
+
+def gold(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="indusense gold", description="Couche gold.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    build = commands.add_parser("build", help="construit le gold d'un batch silver",
+                                description="Écrit gold.ml_classification_features pour le batch BATCH_ID (défaut : "
+                                            "le dernier typé avec succès en silver), en remplaçant ses lignes.")
+    build.add_argument("--batch-id", type=uuid.UUID, metavar="BATCH_ID", help="batch construit (défaut : dernier)")
+    args = parser.parse_args(argv)
+
+    from sqlalchemy import create_engine
+
+    from indusense.bronze.contract import load_contracts
+    from indusense.gold.loader import SilverNotReady, build_gold
+    from indusense.settings import get_settings
+
+    try:
+        result = build_gold(load_contracts(), create_engine(get_settings().url()), args.batch_id)
+    except SilverNotReady as error:
+        print(f"indusense: {error}", file=sys.stderr)
+        return 1
+    print_gold(result)
+    return 0
 
 
 def silver(argv: list[str]) -> int:
@@ -158,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
         return pipeline(argv[1:])
     if argv[:1] == ["silver"]:
         return silver(argv[1:])
+    if argv[:1] == ["gold"]:
+        return gold(argv[1:])
     return cards(argv)
 
 

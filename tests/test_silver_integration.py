@@ -266,3 +266,39 @@ def test_data_dictionary(engine, pipeline, tmp_path):
     assert "| `shift` |" in text_ and "matin (427), apres-midi (409), nuit (406)" in text_
     assert "- **Source** : `datas/machine.sql.txt` (table `machine`), via `bronze.machine`" in text_
 
+
+def test_gold_is_built_with_a_gap_before_each_cut(engine, pipeline):
+    gold = pipeline.gold
+    assert gold.rows_inserted == SILVER_ROWS["telemetry"]
+    assert gold.splits == {"train": 15 * (245 * 24 - 24), "gap": 15 * 2 * 24,
+                           "validation": 15 * (59 * 24 - 24), "test": 15 * 69 * 24}
+    assert {s.column: s.rows for s in gold.scalers}["voltage_mean_v"] == gold.splits["train"]  # ajusté sur train
+    assert scalar(engine, "SELECT count(*) FROM gold._scaler WHERE batch_id = :b", b=pipeline.batch_id) == 5
+
+
+def test_gold_features_never_use_the_future_on_real_data(engine, pipeline):
+    """Anti-fuite sur les vraies données (voir tests/test_gold_leakage.py) : gold recalculé sur les données coupées
+    une minute avant un incident de la période de test."""
+    from datetime import timedelta
+
+    from indusense.gold.dataset import gold_records
+    from indusense.gold.features import FEATURE_COLUMNS
+    from indusense.gold.labels import incident_time
+
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT * FROM silver.telemetry WHERE _batch_id = :b"),
+                            {"b": pipeline.batch_id}).mappings().all()
+        incidents = [(m, incident_time(d, t), s) for m, d, t, s in conn.execute(text(
+            "SELECT machine_id, date, time, severity FROM silver.releves_incidents WHERE _batch_id = :b"),
+            {"b": pipeline.batch_id})]
+    rows = [{c: v for c, v in row.items() if c != "_cast_at"} for row in rows]
+    full = gold_records(rows, incidents)
+    cut = sorted(at for _, at, _ in incidents if at.month == 5)[0] - timedelta(minutes=1)
+    past = gold_records([r for r in rows if r["timestamp"] <= cut], [i for i in incidents if i[1] <= cut],
+                        scalers=full.scalers)
+    reference = {r["_silver_id"]: r for r in full.records}
+    columns = [c for c in past.records[0] if c.endswith(("_scaled", "_outlier"))] + FEATURE_COLUMNS + ["split"]
+    differences = [(r["_silver_id"], c) for r in past.records for c in columns
+                   if r[c] != reference[r["_silver_id"]][c]
+                   and not (isinstance(r[c], float) and abs(r[c] - reference[r["_silver_id"]][c]) < 1e-9)]
+    assert not differences

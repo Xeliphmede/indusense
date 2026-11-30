@@ -20,9 +20,15 @@ def features_at(hours: float, machine: str = "M") -> dict:
 
 
 def test_feature_columns():
-    assert len(FEATURE_COLUMNS) == len(INCIDENT_FEATURES) + 4 * 10
+    assert len(FEATURE_COLUMNS) == len(INCIDENT_FEATURES) + 4 * 6 - 1
     assert sensor_features().keys() >= {"pressure_mean_6h", "temperature_std_24h", "voltage_delta_24h",
                                         "rotation_slope_6h"}
+
+
+def test_redundant_features_are_not_kept():
+    # min et max redondants avec la moyenne, voltage_mean_6h avec voltage_mean_v_scaled (docs/feature_selection.md)
+    assert not [c for c in FEATURE_COLUMNS if "_min_" in c or "_max_" in c]
+    assert "voltage_mean_6h" not in FEATURE_COLUMNS and "voltage_mean_24h" in FEATURE_COLUMNS
 
 
 def test_no_incident_yet_is_unknown_not_zero():
@@ -61,9 +67,10 @@ def frame(values: list[float | None]) -> pd.DataFrame:
 def test_rolling_statistics_over_the_last_hours():
     result = machine_sensor_features(frame([float(i) for i in range(30)]))
     at = result.iloc[29]  # t = 29 h : 6 dernières heures = 24..29, 24 dernières = 6..29
-    assert (at.pressure_mean_6h, at.pressure_min_6h, at.pressure_max_6h) == (26.5, 24.0, 29.0)
+    assert at.pressure_mean_6h == 26.5
     assert at.pressure_std_6h == pytest.approx(pd.Series(range(24, 30)).std())
-    assert (at.pressure_mean_24h, at.pressure_min_24h) == (17.5, 6.0)
+    assert at.pressure_mean_24h == 17.5
+    assert at.pressure_std_24h == pytest.approx(pd.Series(range(6, 30)).std())
     assert at.pressure_delta_24h == pytest.approx(29 - 16.5)  # 29 moins la moyenne de 5..28
     assert at.pressure_slope_6h == pytest.approx(1.0)
 

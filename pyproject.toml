@@ -16,6 +16,7 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "pyarrow>=26.0.1",
     "pydantic-settings>=2.16.3",
+    "scikit-learn>=1.9.1",
     "sqlalchemy>=2.1.9",
     "sqlglot>=30.33.0",
 ]

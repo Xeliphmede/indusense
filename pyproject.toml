@@ -9,10 +9,12 @@ authors = [
 requires-python = ">=3.15"
 dependencies = [
     "alembic>=1.20.1",
+    "huggingface-hub>=2.6.0",
     "jsonschema>=4.26.0",
     "pandas>=3.1.1",
     "pandera>=0.36.0",
     "psycopg[binary]>=3.3.9",
+    "pyarrow>=26.0.1",
     "pydantic-settings>=2.16.3",
     "sqlalchemy>=2.1.9",
     "sqlglot>=30.33.0",

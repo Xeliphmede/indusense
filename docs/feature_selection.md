@@ -19,15 +19,38 @@ capteurs. Les 4 cibles `target_failure_*` n'en font jamais partie.
    utiliser la **PR-AUC** (aire sous la courbe précision-rappel) ou le **rappel à budget d'alertes fixé**
    (`ALERT_BUDGET_PER_MACHINE_WEEK` dans `.env.example` : 1 alerte par machine et par semaine).
 
-## Ce qu'est une bonne variable
+## Les quatre questions à poser à chaque variable
 
-| Critère | Question | Dans le gold |
+Dans cet ordre ; une seule réponse négative suffit à écarter la variable.
+
+| # | Question | Comment y répondre | Dans le gold |
+| ---: | --- | --- | --- |
+| 1 | L'aurai-je au moment de prédire ? | Une variable qui utilise le futur est éliminatoire | Garanti par le test anti-fuite |
+| 2 | Annonce-t-elle la panne, ou la constate-t-elle ? | Mesurer combien d'heures avant l'incident elle s'allume : presque toujours dans l'heure qui précède, elle constate plus qu'elle n'annonce | Suspectes : valeurs aberrantes (incident dans les 6 h dans 68 % des cas), `incidents_24h` (incidents en série) |
+| 3 | Apporte-t-elle quelque chose que les autres n'apportent pas ? | Redondance (corrélation > 0,9), puis apport **dans le modèle** : ablation par famille | Redondances retirées ; apport à mesurer |
+| 4 | Reste-t-elle fiable dans le temps ? | Comparer son comportement sur train et sur validation | La température dérive d'un demi-écart-type (saison) |
+
+La question 2 est la plus importante ici. Une variable qui constate une panne déjà en cours a un excellent score à
+l'entraînement et ne sert à rien en production : l'alerte arrive trop tard pour intervenir.
+
+La question 3 ne se tranche pas avec l'AUC d'une variable seule : `rotation_std_6h` est faible seule (0,58) mais peut
+compter combinée à d'autres. C'est le score du modèle avec et sans elle qui décide.
+
+## Premier avis sur les 37 variables
+
+Avis a priori, d'après `gold.ipynb` ; seules les étapes 2 à 5 du plan permettent de décider.
+
+| Famille | Avis a priori | À vérifier |
 | --- | --- | --- |
-| Disponible à t | Le modèle l'aura-t-il au moment de prédire, en production ? | Garanti par le test anti-fuite |
-| Pertinente | Apporte-t-elle du signal sur la cible ? | AUC et corrélations de `gold.ipynb` |
-| Non redondante | Une autre variable dit-elle déjà la même chose ? | Plus aucune paire au-dessus de 0,9 (la plus forte : 0,85) |
-| Stable dans le temps | Se comporte-t-elle de la même façon en train et en test ? | La température dérive d'un demi-écart-type entre train et test (saison) |
-| Plausible métier | Un technicien comprendrait-il pourquoi elle annonce une panne ? | À vérifier pour les valeurs aberrantes |
+| Historique des incidents (5) | Signal le plus fort (`incidents_24h` : AUC 0,68) | Que le modèle ne prédise pas seulement « un incident en suit un autre » |
+| Tendances pression (6) et tension (5) | Bon signal, plausible métier (chute de pression, surtension) | Leur apport dans le modèle |
+| Tendances température (6) | Signal correct | La dérive saisonnière |
+| Valeurs aberrantes (4) | Signal très fort, mais suspect | Annoncent-elles la panne ou la constatent-elles (question 2) ? |
+| Tendances rotation (6) | Signal faible (AUC de 0,50 à 0,58) | Candidates au retrait si l'ablation le confirme |
+| Mesures de l'heure (5) | Base de tout | `pieces_produced_scaled` : une machine à l'arrêt produit 0, ce qui constate un arrêt plutôt qu'il ne l'annonce |
+
+**Règle d'or** : on ne décide ni sur une intuition ni sur une corrélation, mais sur le **score de validation**
+(PR-AUC, `TimeSeriesSplit`). Et on garde la plus petite liste qui fait aussi bien que la grande.
 
 ## Les trois familles de méthodes
 

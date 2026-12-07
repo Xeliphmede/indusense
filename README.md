@@ -12,8 +12,9 @@ Les données suivent une architecture **medallion** dans PostgreSQL, sous un mê
 | Silver | Typage sans perte, dédoublonnage, contrôle de fidélité au bronze | [`docs/silver.md`](docs/silver.md), [dictionnaire](docs/silver_dictionary.md) |
 | Gold | Jeu d'apprentissage : découpage chronologique, mesures standardisées, valeurs aberrantes, variables sur le passé, cibles | [`docs/gold.md`](docs/gold.md), [sélection des variables](docs/feature_selection.md) |
 
-Les décisions d'architecture sont dans [`docs/adr/`](docs/adr/) : définition de la cible (001), doctrine bronze
-(002), fuseau horaire (003), dédoublonnage silver (004).
+La démarche d'ensemble, de la définition de la cible au modèle, est résumée dans
+[`docs/procedure.md`](docs/procedure.md). Les décisions d'architecture sont dans [`docs/adr/`](docs/adr/) :
+définition de la cible (001), doctrine bronze (002), fuseau horaire (003), dédoublonnage silver (004).
 
 ## Installation
 

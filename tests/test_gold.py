@@ -9,7 +9,7 @@ from sqlalchemy import Integer
 from indusense.gold.labels import failure_labels, incident_time, incidents_by_machine
 from indusense.gold.features import FEATURE_COLUMNS, outlier_column
 from indusense.gold.scaling import OUTLIER_COLUMNS, SCALED_COLUMNS, fit_scaler, scaled_column
-from indusense.gold.labels import HORIZONS
+from indusense.gold.labels import HORIZONS, MEASURE_SPAN
 from indusense.gold.schema import TECHNICAL_COLUMNS, build_metadata, target_column
 from indusense.gold.split import GAP, TRAIN_END, VALIDATION_END, split_of
 
@@ -31,14 +31,22 @@ def test_no_incident_gives_zero_everywhere():
 
 
 def test_incident_counts_for_every_horizon_that_reaches_it():
-    assert labels(7) == {6: 0, 12: 1, 18: 1, 24: 1}
-    assert labels(0.5) == {6: 1, 12: 1, 18: 1, 24: 1}
+    assert labels(8) == {6: 0, 12: 1, 18: 1, 24: 1}
+    assert labels(1.5) == {6: 1, 12: 1, 18: 1, 24: 1}
 
 
-def test_window_excludes_t_and_includes_t_plus_h():
-    assert labels(0) == {6: 0, 12: 0, 18: 0, 24: 0}  # incident à t : déjà passé
-    assert labels(6) == {6: 1, 12: 1, 18: 1, 24: 1}  # incident à t + 6 h : compris
-    assert labels(-1, 25) == {6: 0, 12: 0, 18: 0, 24: 0}  # avant t, après t + 24 h
+def test_incident_during_the_measured_hour_is_not_a_target():
+    """ADR-005 : la mesure de t couvre [t, t + 1 h[ ; un incident pendant cette heure y est déjà visible."""
+    assert MEASURE_SPAN == timedelta(hours=1)
+    assert labels(0) == {6: 0, 12: 0, 18: 0, 24: 0}  # incident à t
+    assert labels(0.5) == {6: 0, 12: 0, 18: 0, 24: 0}  # pendant l'heure mesurée
+    assert labels(1) == {6: 0, 12: 0, 18: 0, 24: 0}  # à la fin de l'heure mesurée : borne exclue
+
+
+def test_window_starts_after_the_measured_hour_and_includes_its_end():
+    assert labels(7) == {6: 1, 12: 1, 18: 1, 24: 1}  # t + 1 h + 6 h : compris
+    assert labels(25) == {6: 0, 12: 0, 18: 0, 24: 1}  # t + 1 h + 24 h : compris
+    assert labels(-1, 25.5) == {6: 0, 12: 0, 18: 0, 24: 0}  # avant t, après t + 25 h
 
 
 def test_other_machines_are_ignored():
@@ -46,8 +54,9 @@ def test_other_machines_are_ignored():
 
 
 def test_window_beyond_the_end_of_data_is_unknown():
-    assert labels(end=T + timedelta(hours=12)) == {6: 0, 12: 0, 18: None, 24: None}
-    assert labels(3, end=T + timedelta(hours=12)) == {6: 1, 12: 1, 18: None, 24: None}
+    assert labels(end=T + timedelta(hours=13)) == {6: 0, 12: 0, 18: None, 24: None}
+    assert labels(3, end=T + timedelta(hours=13)) == {6: 1, 12: 1, 18: None, 24: None}
+    assert labels(end=T + timedelta(hours=12)) == {6: 0, 12: None, 18: None, 24: None}  # t + 13 h non observé
 
 
 def test_gold_table_keeps_telemetry_targets_and_lineage(contracts):
@@ -86,7 +95,7 @@ def test_constant_or_empty_column_cannot_be_scaled():
 
 def test_split_is_chronological_with_a_gap_before_each_cut():
     second = timedelta(seconds=1)
-    assert GAP == timedelta(hours=24)  # la plus longue fenêtre cible
+    assert GAP == timedelta(hours=25)  # fin de la plus longue fenêtre cible : 1 h mesurée + 24 h
     assert split_of(TRAIN_END - GAP - second) == "train"
     assert split_of(TRAIN_END - GAP) == split_of(TRAIN_END - second) == "gap"
     assert split_of(TRAIN_END) == split_of(VALIDATION_END - GAP - second) == "validation"
@@ -97,7 +106,7 @@ def test_split_is_chronological_with_a_gap_before_each_cut():
 def test_no_train_target_looks_past_the_cut():
     last_train = TRAIN_END - GAP - timedelta(hours=1)  # dernière heure train (télémétrie horaire)
     assert split_of(last_train) == "train"
-    assert last_train + timedelta(hours=max(HORIZONS)) < TRAIN_END
+    assert last_train + MEASURE_SPAN + timedelta(hours=max(HORIZONS)) < TRAIN_END
 
 
 def test_outlier_bounds_are_tukey_extremes_of_the_train_values():

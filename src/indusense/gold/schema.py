@@ -8,7 +8,8 @@
 - les variables explicatives calculées sur le passé : historique des incidents et tendances des capteurs
   (features.py) ;
 - une cible par horizon de `HORIZONS` : `target_failure_<h>h` = 1 si un incident est déclaré sur la machine dans
-  `]timestamp, timestamp + h]`, 0 sinon, NULL si la fenêtre dépasse la fin des données (labels.py) ;
+  `]timestamp + 1 h, timestamp + 1 h + h]` (après l'heure mesurée, ADR-005), 0 sinon, NULL si la fenêtre dépasse
+  la fin des données (labels.py) ;
 - la traçabilité : `_silver_id` (clé primaire, clé étrangère vers `silver.telemetry._bronze_id`), `_batch_id`
   (exécution d'ingestion bronze), `_built_at`.
 
@@ -65,8 +66,9 @@ def gold_table(contract: dict, metadata: MetaData) -> Table:
                 for name, (kind, comment) in INCIDENT_FEATURES.items()]
     features += [Column(name, Double, comment=comment) for name, comment in sensor_features().items()]
     targets = [Column(target_column(h), Integer, comment=f"1 si un incident est déclaré sur la machine dans les {h} h "
-                                                         f"qui suivent (]timestamp, timestamp + {h} h]), 0 sinon ; "
-                                                         f"NULL si la fenêtre dépasse la fin des données")
+                                                         f"qui suivent l'heure mesurée (]timestamp + 1 h, timestamp "
+                                                         f"+ {h + 1} h], ADR-005), 0 sinon ; NULL si la fenêtre "
+                                                         f"dépasse la fin des données")
                for h in HORIZONS]
     return Table(
         TABLE,

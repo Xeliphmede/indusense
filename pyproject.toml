@@ -19,6 +19,7 @@ dependencies = [
     "scikit-learn>=1.9.1",
     "sqlalchemy>=2.1.9",
     "sqlglot>=30.33.0",
+    "xgboost>=3.4.1",
 ]
 
 [project.scripts]

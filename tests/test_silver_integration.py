@@ -270,8 +270,8 @@ def test_data_dictionary(engine, pipeline, tmp_path):
 def test_gold_is_built_with_a_gap_before_each_cut(engine, pipeline):
     gold = pipeline.gold
     assert gold.rows_inserted == SILVER_ROWS["telemetry"]
-    assert gold.splits == {"train": 15 * (245 * 24 - 24), "gap": 15 * 2 * 24,
-                           "validation": 15 * (59 * 24 - 24), "test": 15 * 69 * 24}
+    assert gold.splits == {"train": 15 * (245 * 24 - 25), "gap": 15 * 2 * 25,
+                           "validation": 15 * (59 * 24 - 25), "test": 15 * 69 * 24}
     assert {s.column: s.rows for s in gold.scalers}["voltage_mean_v"] == gold.splits["train"]  # ajusté sur train
     assert scalar(engine, "SELECT count(*) FROM gold._scaler WHERE batch_id = :b", b=pipeline.batch_id) == 5
 

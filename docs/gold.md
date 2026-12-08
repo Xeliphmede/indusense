@@ -32,7 +32,7 @@ Il est construit par le pipeline, juste après le silver, sous le même `batch_i
 | `<capteur>_outlier` (4) | INTEGER | 1 si la mesure est une valeur aberrante, 0 sinon |
 | Historique des incidents (5) | DOUBLE PRECISION, INTEGER | Voir « Variables » |
 | Tendances des capteurs (23) | DOUBLE PRECISION | Voir « Variables » |
-| `target_failure_{6,12,18,24}h` (4) | INTEGER | 1 si un incident est déclaré sur la machine dans les h heures qui suivent, 0 sinon |
+| `target_failure_{6,12,18,24}h` (4) | INTEGER | 1 si un incident est déclaré sur la machine dans les h heures qui suivent l'heure mesurée, 0 sinon |
 | `_silver_id` | BIGINT | Clé primaire ; clé étrangère vers `silver.telemetry._bronze_id` (`ON DELETE CASCADE`) |
 | `_batch_id`, `_built_at` | UUID, TIMESTAMPTZ | Exécution d'ingestion bronze ; heure de construction |
 
@@ -44,13 +44,16 @@ Les valeurs d'origine des mesures ne sont pas recopiées : elles restent en silv
 
 ## Cibles
 
+La mesure de la ligne (machine, t) couvre l'heure `[t, t + 1 h[` : elle n'est connue qu'à `t + 1 h`. Un incident
+survenu pendant cette heure y est déjà visible ; le compter dans la cible ferait « prédire » une panne en cours.
+La fenêtre cible commence donc **après l'heure mesurée** ([ADR-005](adr/005-fenetre-cible-apres-heure-mesuree.md)).
 `target_failure_<h>h` vaut, pour la ligne (machine, t) :
 
 | Situation | Valeur |
 | --- | --- |
-| Un incident de la machine a lieu dans `]t, t + h]` | 1 |
-| Aucun incident dans `]t, t + h]` | 0 |
-| `t + h` dépasse la dernière heure de télémétrie du batch | NULL |
+| Un incident de la machine a lieu dans `]t + 1 h, t + 1 h + h]` | 1 |
+| Aucun incident dans `]t + 1 h, t + 1 h + h]` | 0 |
+| `t + 1 h + h` dépasse la dernière heure de télémétrie du batch | NULL |
 
 L'instant d'un incident est `date` + `time` de `silver.releves_incidents`, lu en UTC
 ([ADR-003](adr/003-fuseau-horaire.md)). Tous les incidents comptent, quels que soient leur gravité et leur type ;
@@ -66,12 +69,13 @@ meilleur qu'il ne l'est. Le découpage suit donc le temps :
 ```
 2025-06-01                   2026-01-31 2026-02-01        2026-03-31 2026-04-01          2026-06-08
     |----------- train -----------| gap |--- validation ---| gap |------- test -------|
-             8 mois                 24 h       2 mois         24 h   2 mois et 8 jours
+             8 mois                 25 h       2 mois         25 h   2 mois et 8 jours
 ```
 
 - **Mêmes dates pour toutes les machines** : sinon le train verrait la période du test.
-- **Zone tampon `gap`** : les 24 heures avant chaque coupure. Leur cible regarde jusqu'à 24 h en avant, donc dans
-  la période suivante : elles ne servent ni à apprendre, ni à évaluer, ni à ajuster.
+- **Zone tampon `gap`** : les 25 heures avant chaque coupure. Leur cible regarde jusqu'à 25 h en avant (l'heure
+  mesurée, puis 24 h), donc dans la période suivante : elles ne servent ni à apprendre, ni à évaluer, ni à
+  ajuster.
 - **Les variables peuvent regarder en arrière à travers une coupure** : une heure de validation utilise les 7 jours
   qui précèdent, comme le modèle en production. Ce n'est pas une fuite.
 - `train` sert à apprendre, `validation` à régler le modèle (paramètres, seuil d'alerte), `test` à l'évaluation
@@ -151,17 +155,17 @@ paramètres train.
 
 | `split` | Période | Lignes | 1 à 6 h | 1 à 24 h |
 | --- | --- | ---: | ---: | ---: |
-| `train` | 2025-06-01 → 2026-01-30 | 87 840 | 4,5 % | 16,6 % |
-| `gap` | 2026-01-31 et 2026-03-31 | 720 | 6,0 % | 19,4 % |
-| `validation` | 2026-02-01 → 2026-03-30 | 20 880 | 4,4 % | 15,9 % |
+| `train` | 2025-06-01 → 2026-01-30 22 h | 87 825 | 4,5 % | 16,6 % |
+| `gap` | 2026-01-30 23 h → 2026-01-31, 2026-03-30 23 h → 2026-03-31 | 750 | 5,9 % | 19,3 % |
+| `validation` | 2026-02-01 → 2026-03-30 22 h | 20 865 | 4,4 % | 15,9 % |
 | `test` | 2026-04-01 → 2026-06-08 | 24 840 | 4,9 % | 18,5 % |
 
 | Cible | Lignes à 1 | Part | NULL |
 | --- | ---: | ---: | ---: |
-| 6 h | 6 099 | 4,5 % | 90 |
-| 12 h | 11 859 | 8,8 % | 180 |
-| 18 h | 17 365 | 13,0 % | 270 |
-| 24 h | 22 547 | 16,8 % | 360 |
+| 6 h | 6 098 | 4,5 % | 105 |
+| 12 h | 11 858 | 8,8 % | 195 |
+| 18 h | 17 364 | 13,0 % | 285 |
+| 24 h | 22 545 | 16,8 % | 375 |
 
 | Mesure | Moyenne train | Écart-type train | Bornes des valeurs aberrantes | Lignes signalées |
 | --- | ---: | ---: | --- | ---: |
@@ -175,9 +179,9 @@ paramètres train.
 
 | Variable | Constat |
 | --- | --- |
-| Au moins une valeur aberrante sur l'heure (1 127 lignes) | incident dans les 6 h dans **68 %** des cas, contre 4,5 % en moyenne |
+| Au moins une valeur aberrante sur l'heure (1 127 lignes) | incident dans les 6 h dans **57 %** des cas, contre 4,5 % en moyenne (68 % avant l'[ADR-005](adr/005-fenetre-cible-apres-heure-mesuree.md) : 17 % de ces heures contenaient déjà l'incident) |
 | `incidents_24h` | 0,82 en moyenne avant un incident, 0,19 sinon (AUC 0,68) : les incidents arrivent en série |
-| `temperature_mean_24h`, `voltage_mean_v_scaled` | plus hautes avant un incident (AUC 0,62) |
+| `temperature_mean_24h`, `voltage_mean_v_scaled` | plus hautes avant un incident (AUC 0,61) |
 | `pressure_mean_24h`, `pressure_bar_scaled` | plus basses avant un incident (AUC 0,41 et 0,43, soit environ 0,58 en sens inverse) |
 | Variables de rotation | peu informatives (AUC entre 0,48 et 0,60) |
 
@@ -231,10 +235,12 @@ Constats principaux :
   maintenances `reactive` : il est à mettre à jour pour acter ce choix.
 - **Incidents en série.** Un incident est souvent suivi d'un autre dans les 24 h : le modèle risque d'apprendre
   surtout « il vient d'y avoir un incident ». Exclure les heures où la machine est déjà en panne reste à décider.
-- **Valeurs aberrantes, signal ou symptôme ?** Elles précèdent très souvent un incident, mais peuvent aussi marquer
-  une panne déjà en cours. À vérifier avant de s'y fier.
-- **Sens de `timestamp`.** Si la mesure de t couvre `[t, t + 1 h[`, elle chevauche la première heure de la fenêtre
-  cible. À confirmer avec le métier ; sinon, décaler la fenêtre à `]t + 1 h, t + 1 h + h]`.
+- **Valeurs aberrantes, signal ou symptôme ?** Les deux : 17 % des heures aberrantes contiennent déjà leur
+  incident (symptôme, retiré de la cible par l'[ADR-005](adr/005-fenetre-cible-apres-heure-mesuree.md)), et 57 %
+  restent suivies d'un incident dans les 6 h qui suivent l'heure mesurée (signal).
+- **Sens de `timestamp`.** La mesure de t est lue comme couvrant `[t, t + 1 h[`, et la fenêtre cible commence à
+  `t + 1 h` ([ADR-005](adr/005-fenetre-cible-apres-heure-mesuree.md)). Si le métier indique l'inverse (fin de
+  l'heure mesurée), passer `MEASURE_SPAN` à 0 dans `labels.py`.
 - **Saisonnalité.** Un an de données : la température est plus basse d'un demi-écart-type en validation et en test
   qu'en train. Le modèle sera évalué sur des températures qu'il a moins vues.
 - **Classes déséquilibrées** (4,5 % de 1 à 6 h) : évaluer avec le rappel et le F1, pas l'exactitude.

@@ -19,7 +19,7 @@ import pytest
 
 from indusense.gold.dataset import gold_records
 from indusense.gold.features import FEATURE_COLUMNS
-from indusense.gold.labels import HORIZONS
+from indusense.gold.labels import HORIZONS, MEASURE_SPAN
 from indusense.gold.schema import target_column
 from indusense.gold.split import TRAIN_END, VALIDATION_END
 
@@ -81,7 +81,7 @@ def test_nothing_before_a_cut_depends_on_what_follows_it(batch, cut):
         leaks = [c for c in VARIABLES if not same(record[c], reference[c])]
         assert not leaks, f"{record['machine_id']} {record['timestamp']} : {leaks} dépendent de l'après {cut}"
         for hours, column in zip(HORIZONS, TARGETS):
-            if record["timestamp"] + hours * H > cut:
+            if record["timestamp"] + MEASURE_SPAN + hours * H > cut:
                 assert record[column] is None  # fenêtre non observée : inconnue, pas 0
             else:
                 assert record[column] == reference[column]
@@ -98,7 +98,7 @@ def test_gap_rows_are_never_fitted(batch):
     rows, incidents, full = batch
     gap = [r for r, g in zip(sorted(rows, key=lambda r: (r["machine_id"], r["timestamp"])), full.records)
            if g["split"] == "gap"]
-    assert gap and len(gap) == 3 * 2 * 24  # 3 machines, 2 coupures, 24 h
+    assert gap and len(gap) == 3 * 2 * 25  # 3 machines, 2 coupures, 25 h
     changed = {id(r) for r in gap}
     shifted = [r | {c: r[c] * 3 + 100 for c in MEASURES if r[c] is not None} if id(r) in changed else r for r in rows]
     assert gold_records(shifted, incidents).scalers == full.scalers

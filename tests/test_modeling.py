@@ -3,7 +3,8 @@
 import numpy as np
 import pandas as pd
 
-from indusense.modeling import LEAD_MAX, LEAD_MIN, WEEK, evaluate_inspections, feature_columns, incident_between
+from indusense.modeling import (LEAD_MAX, LEAD_MIN, WEEK, evaluate_inspections, feature_columns, incident_between,
+                                time_series_folds)
 
 
 def machines(incidents: dict[str, list[int]], hours: int = 100) -> pd.DataFrame:
@@ -52,3 +53,21 @@ def test_cooldown_counts_one_inspection_for_consecutive_alerts():
     result = evaluate_inspections(df, pd.Series(True, index=df.index), proba, threshold=0.5)
     assert result["inspections / machine / semaine"] * len(df) / WEEK == 1
     assert result["Recall par panne"] == 1
+
+
+def test_time_series_folds_train_before_validation_with_gap():
+    df = machines({"A": [], "B": []}, hours=400)
+    df["window_start"] = pd.Timestamp("2026-01-01") + pd.to_timedelta(df["window_start"], unit="h")
+    mask = pd.Series(True, index=df.index)
+    folds = time_series_folds(df, mask, n_folds=3, gap=LEAD_MAX)
+    assert len(folds) == 3
+    time = df["window_start"]
+    for k, (train, val) in enumerate(folds):
+        assert not (train & val).any()
+        gap = (time[val].min() - time[train].max()) / pd.Timedelta(hours=1)
+        assert gap == LEAD_MAX + 1  # la cible de la dernière ligne d'entraînement s'arrête avant la validation
+        assert set(df.loc[val, "machine_id_std"]) == {"A", "B"}  # toutes les machines dans chaque pli
+        if k:
+            assert train.sum() > folds[k - 1][0].sum()  # la fenêtre d'entraînement s'agrandit
+            assert time[val].min() > time[folds[k - 1][1]].max()  # validations successives, sans recouvrement
+    assert time[folds[-1][1]].max() == time.max()  # le dernier pli va jusqu'au bout de la période

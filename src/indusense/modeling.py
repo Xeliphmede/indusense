@@ -11,7 +11,7 @@ GOLD_URL = "hf://datasets/dacodemaniak/indusense/gold_dataset_20260622-080603.pa
 IDENTIFIERS = ["machine_id_std", "window_start", "window_end", "split_set"]
 SPLITS = ["train", "validation", "test"]
 
-LEAD_MIN, LEAD_MAX = 13, 36  # cible : incident entre t+13 h et t+36 h, soit au moins 12 h d'avance
+LEAD_MIN, LEAD_MAX = 13, 36  # incident entre t+13 h et t+36 h : au moins 12 h d'avance (cible 7.1, règle d'inspection 8.1)
 COOLDOWN = 24  # heures pendant lesquelles une machine inspectée ne déclenche plus d'inspection
 WEEK = 168
 BUDGETS = np.linspace(0, 7, 141)  # inspections par machine et par semaine
@@ -48,6 +48,20 @@ def incident_between(df: pd.DataFrame, first: int, last: int) -> pd.Series:
 def temporal_split(df: pd.DataFrame, target: pd.Series) -> dict[str, pd.Series]:
     """Masques train / validation / test du `split_set` fourni, lignes à cible inconnue exclues."""
     return {name: (df["split_set"] == name) & target.notna() for name in SPLITS}
+
+
+def time_series_folds(df: pd.DataFrame, mask: pd.Series, n_folds: int,
+                      gap: int) -> list[tuple[pd.Series, pd.Series]]:
+    """Validation croisée temporelle sur les lignes de `mask`, comme `TimeSeriesSplit` mais découpée par dates
+    (les lignes sont triées par machine, pas par temps).
+
+    La période est coupée en `n_folds + 1` blocs de même durée : le pli k s'entraîne sur les blocs avant
+    le bloc k + 1 et se valide sur lui. Les `gap` heures juste avant la validation sont retirées de
+    l'entraînement : `gap` doit valoir l'horizon de la cible, sinon la cible de ces lignes regarde dans la validation."""
+    time = df["window_start"]
+    edges = pd.date_range(time[mask].min(), time[mask].max() + pd.Timedelta(hours=1), periods=n_folds + 2)
+    return [(mask & (time < start - pd.Timedelta(hours=gap)), mask & (time >= start) & (time < end))
+            for start, end in zip(edges[1:-1], edges[2:])]
 
 
 def evaluate_inspections(df: pd.DataFrame, mask: pd.Series, proba: np.ndarray, threshold: float) -> dict:

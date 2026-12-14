@@ -1,9 +1,11 @@
-"""Évaluation par panne de `indusense.ml.evaluation`, sur de petites séries construites à la main."""
+"""Évaluation par panne de `indusense.maintenance.evaluate`, sur de petites séries construites à la main."""
 
 import numpy as np
 import pandas as pd
 
-from indusense.ml.evaluation import LEAD_MAX, LEAD_MIN, WEEK, best_f_beta_threshold, evaluate_inspections, hour_metrics
+import pytest
+
+from indusense.maintenance.evaluate import arbitrage_table, cost_per_point, LEAD_MAX, LEAD_MIN, WEEK, best_f_beta_threshold, evaluate_inspections, hour_metrics
 
 
 def test_inspection_anticipates_failure_only_between_lead_bounds(machines):
@@ -51,3 +53,18 @@ def test_hour_metrics_at_threshold():
     assert (metrics["tp"], metrics["fp"], metrics["fn"], metrics["tn"]) == (1, 1, 1, 1)
     assert metrics["precision"] == metrics["recall"] == metrics["f_beta"] == 0.5
     assert metrics["roc_auc"] == 0.75
+
+
+def test_cost_per_point_of_pr_auc():
+    assert cost_per_point(2.0, 0.60, 0.58) == pytest.approx(1.0)  # 2 g pour 2 points
+    assert cost_per_point(2.0, 0.57, 0.58) == float("inf")
+
+
+def test_arbitrage_table_marks_the_retained_model():
+    scores = pd.DataFrame({"pr_auc": [0.40, 0.58, 0.59], "area_recall_per_failure": [0.6, 0.7, 0.71]},
+                          index=["logreg", "xgboost", "xgboost | optimisé"])
+    table = arbitrage_table(scores, pd.Series({"logreg": 0.01, "xgboost": 0.1, "xgboost | optimisé": 3.0}),
+                            retained="xgboost")
+    assert table["modèle"].tolist() == ["régression logistique", "XGBoost", "XGBoost (optimisé)"]
+    assert table["décision"].tolist() == ["écarté", "retenu", "écarté"]
+    assert table["gCO₂eq"].tolist() == [0.01, 0.1, 3.0]

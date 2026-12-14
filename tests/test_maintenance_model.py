@@ -1,9 +1,10 @@
-"""Construction des modèles de `indusense.ml.models`."""
+"""Construction des modèles de `indusense.maintenance.model`."""
 
 import pandas as pd
 import pytest
 
-from indusense.ml.models import DEFAULTS, fit, make_model
+from indusense.maintenance.model import DEFAULTS, make_model
+from indusense.maintenance.train import fit
 
 
 def test_params_override_defaults_and_keep_the_others():
@@ -22,3 +23,10 @@ def test_xgboost_needs_a_validation_for_early_stopping():
     X, y = pd.DataFrame({"temp_mean_1h": [0.0, 1.0]}), pd.Series([0, 1])
     with pytest.raises(ValueError, match="validation"):
         fit("xgboost", X, y)
+
+
+def test_xgboost_weights_failures_by_train_ratio_unless_given():
+    X = pd.DataFrame({"temp_mean_1h": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]})
+    y = pd.Series([0, 0, 0, 1, 0, 0, 0, 1])
+    assert fit("xgboost", X, y, X, y).scale_pos_weight == pytest.approx(3.0)
+    assert fit("xgboost", X, y, X, y, scale_pos_weight=1.5).scale_pos_weight == 1.5

@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from indusense.ml.explain import by_family, contributions, explain_alerts, shap_explanation
+from indusense.maintenance.explain import by_family, contributions, explain_alerts, shap_explanation
 
 
 def predict_alerts(model, metadata: dict, df: pd.DataFrame) -> pd.DataFrame:

@@ -1,6 +1,6 @@
 # Model card — XGBoost, panne dans les 24 h (modèle retenu)
 
-Fiche du modèle retenu, produit par le pipeline d'entraînement (`uv run python scripts/train.py`), selon le cadre
+Fiche du modèle retenu, produit par le pipeline d'entraînement (`uv run python scripts/run_maintenance_pipeline.py`), selon le cadre
 *Model Cards for Model Reporting* (Mitchell et al., 2019). Données : [`datasheet.md`](../datasheet.md). Synthèse :
 [`synthese_modele_metrique.md`](../synthese_modele_metrique.md). Modèles écartés :
 [régression logistique 12-36 h](logistic_regression_12-36h.md), [XGBoost 12-36 h](xgboost_12-36h.md).
@@ -26,7 +26,7 @@ Fiche du modèle retenu, produit par le pipeline d'entraînement (`uv run python
 | Entrées | Les 88 features du gold, brutes, `NaN` compris (gérés nativement), sans standardisation |
 | Sortie | Score entre 0 et 1. Il n'est pas calibré : ce n'est pas une probabilité réelle |
 | Règle de décision | Alerte si score ≥ **0,322**. Une alerte déclenche une inspection ; la machine ne redéclenche pas d'inspection pendant 24 h |
-| Version | Registre MLflow `indusense-panne-24h`, version 2, produite par `scripts/train.py` (2026-12-14) |
+| Version | Registre MLflow `indusense-panne-24h`, version 2, produite par `scripts/run_maintenance_pipeline.py` (2026-12-14) |
 | Licence | Code du dépôt ; données sous licence MIT, usage pédagogique uniquement |
 
 Le pipeline rejoue toute la chaîne et enregistre dans MLflow les réglages, les métriques ci-dessous, les figures,
@@ -164,6 +164,6 @@ apportent un complément.
   utilisent toute la période de la machine, ils voient le futur. À vérifier avant toute réutilisation.
 - **La règle d'inspection est une hypothèse** (24 h sans nouvelle inspection après une alerte), à valider avec
   l'atelier.
-- **Dérive** : réentraîner et réévaluer à chaque nouvelle extraction (`scripts/train.py`) ; surveiller le nombre
+- **Dérive** : réentraîner et réévaluer à chaque nouvelle extraction (`scripts/run_maintenance_pipeline.py`) ; surveiller le nombre
   d'inspections et le Recall par panne.
 - **Scores non calibrés** : calibrer avant de les présenter comme des probabilités.

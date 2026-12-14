@@ -7,14 +7,15 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-GOLD_URL = "hf://datasets/dacodemaniak/indusense/gold_dataset_20260622-080603.parquet"
+from indusense import config
+
 IDENTIFIERS = ["machine_id_std", "window_start", "window_end", "split_set"]
 SPLITS = ["train", "validation", "test"]
 
 
-def load_gold(url: str = GOLD_URL) -> pd.DataFrame:
-    """Charge le gold dataset, trié par machine puis par temps."""
-    return pd.read_parquet(url).sort_values(["machine_id_std", "window_start"], ignore_index=True)
+def load_gold(url: str | None = None) -> pd.DataFrame:
+    """Charge le gold dataset (défaut : `config.GOLD_URL`), trié par machine puis par temps."""
+    return pd.read_parquet(url or config.GOLD_URL).sort_values(["machine_id_std", "window_start"], ignore_index=True)
 
 
 def feature_columns(df: pd.DataFrame) -> list[str]:

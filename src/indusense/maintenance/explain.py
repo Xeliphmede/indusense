@@ -6,6 +6,8 @@ mesure, parfois avec des signes opposés : leurs contributions ne se lisent pas 
 famille, elles disent ce que la mesure, dans son ensemble, apporte au score.
 """
 
+import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import shap
 from sklearn.pipeline import Pipeline
@@ -83,3 +85,81 @@ def mean_abs_by_family(family_contributions: pd.DataFrame) -> pd.Series:
     """Effet moyen de chaque famille (moyenne des |contributions|), du plus fort au plus faible."""
     return family_contributions.abs().mean().sort_values(ascending=False)
 
+
+
+def sample_rows(X: pd.DataFrame, n: int, seed: int = 42) -> pd.DataFrame:
+    """Échantillon reproductible de `n` lignes (toutes si `X` est plus petit), dans l'ordre d'origine."""
+    return X if len(X) <= n else X.sample(n, random_state=seed).sort_index()
+
+
+def top_features(contributions: pd.DataFrame, X: pd.DataFrame, n: int = 10) -> pd.DataFrame:
+    """Les `n` features au plus fort impact moyen (|contribution| moyenne), leur part de l'impact total, et la
+    direction : corrélation entre la valeur de la feature et sa contribution (positive : une valeur haute pousse
+    vers la panne)."""
+    impact = contributions.abs().mean()
+    top = impact.nlargest(n).index
+    direction = pd.Series({f: X[f].corr(contributions[f]) for f in top})
+    return pd.DataFrame({"impact moyen": impact[top], "part de l'impact": impact[top] / impact.sum(),
+                         "corrélation valeur ↔ contribution": direction,
+                         "valeur haute": np.where(direction > 0, "pousse vers la panne", "éloigne de la panne")})
+
+
+def concentration(contributions: pd.DataFrame, top: int = 5) -> dict:
+    """L'impact est-il concentré sur quelques features ou diffus ? Part des `top` premières dans l'impact total, et
+    nombre de features nécessaires pour en atteindre 80 %."""
+    impact = contributions.abs().mean().sort_values(ascending=False)
+    cumulated = impact.cumsum() / impact.sum()
+    return {f"top{top}_share": float(cumulated.iloc[top - 1]),
+            "features_for_80pct": int((cumulated < 0.8).sum() + 1), "n_features": len(impact)}
+
+
+# --- Figures ----------------------------------------------------------------------------------------------------
+
+def _current_figure(size: tuple[float, float], title: str) -> plt.Figure:
+    fig = plt.gcf()
+    fig.set_size_inches(*size)
+    plt.title(title)
+    fig.tight_layout()
+    return fig
+
+
+def beeswarm_figure(explanation: shap.Explanation, max_display: int = 15) -> plt.Figure:
+    """Summary plot : une contribution par ligne et par feature, colorée par la valeur de la feature."""
+    plt.figure()
+    shap.plots.beeswarm(explanation, max_display=max_display, show=False)
+    return _current_figure((9, 7), "Contributions SHAP (log-cote)")
+
+
+def bar_figure(explanation: shap.Explanation, max_display: int = 15) -> plt.Figure:
+    """Importance globale : moyenne des |contributions| par feature."""
+    plt.figure()
+    shap.plots.bar(explanation, max_display=max_display, show=False)
+    return _current_figure((9, 6), "Importance SHAP : moyenne des |contributions|")
+
+
+def waterfall_figure(explanation: shap.Explanation, row: int, title: str, max_display: int = 12) -> plt.Figure:
+    """Explication locale d'une prédiction : de la valeur de base au score, feature par feature."""
+    plt.figure()
+    shap.plots.waterfall(explanation[row], max_display=max_display, show=False)
+    return _current_figure((9, 6), title)
+
+
+def dependence_figure(explanation: shap.Explanation, feature: str) -> plt.Figure:
+    """Dependence plot : contribution d'une feature selon sa valeur, colorée par la feature qui interagit le plus."""
+    fig, ax = plt.subplots(figsize=(7, 5))
+    with np.errstate(invalid="ignore"):  # SHAP cherche l'interaction par corrélation : feature constante → NaN
+        shap.plots.scatter(explanation[:, feature], color=explanation, ax=ax, show=False)
+    ax.set_title(f"Dépendance SHAP : {feature}")
+    fig.tight_layout()
+    return fig
+
+
+def family_figure(effect: pd.Series) -> plt.Figure:
+    """Effet moyen de chaque famille de features."""
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.barh(effect.index[::-1], effect.to_numpy()[::-1], color="#2e86c1", height=0.7)
+    ax.set_xlabel("moyenne des |contributions| (log-cote)")
+    ax.set_title("Effet de chaque famille de features")
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    return fig

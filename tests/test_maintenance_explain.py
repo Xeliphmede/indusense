@@ -1,9 +1,9 @@
-"""Regroupement des contributions SHAP par famille de `indusense.ml.explain`."""
+"""Regroupement des contributions SHAP par famille de `indusense.maintenance.explain`."""
 
 import pandas as pd
 import pytest
 
-from indusense.ml.explain import by_family, feature_family, reasons
+from indusense.maintenance.explain import by_family, concentration, feature_family, reasons, top_features
 
 
 @pytest.mark.parametrize("feature, family", [
@@ -37,3 +37,21 @@ def test_reasons_keep_only_what_pushes_towards_the_alert():
     contributions = pd.Series({"température": 0.8, "tension": -0.5, "pression": 0.1, "rotation": 0.3})
     assert reasons(contributions, n=2) == "température (+0.80), rotation (+0.30)"
     assert reasons(-contributions.abs()) == "aucune"
+
+
+def test_top_features_rank_by_mean_impact_and_give_direction():
+    X = pd.DataFrame({"temp_mean_1h": [1.0, 2.0, 3.0, 4.0], "voltage_mean_1h": [4.0, 3.0, 2.0, 1.0],
+                      "pressure_mean_1h": [0.0, 1.0, 0.0, 1.0]})
+    contrib = pd.DataFrame({"temp_mean_1h": [-2.0, -1.0, 1.0, 2.0], "voltage_mean_1h": [-0.6, -0.2, 0.2, 0.6],
+                            "pressure_mean_1h": [0.01, -0.01, 0.01, -0.01]})
+    top = top_features(contrib, X, n=2)
+    assert list(top.index) == ["temp_mean_1h", "voltage_mean_1h"]
+    assert top["impact moyen"].tolist() == pytest.approx([1.5, 0.4])
+    assert top["valeur haute"].tolist() == ["pousse vers la panne", "éloigne de la panne"]
+    assert top["part de l'impact"].sum() == pytest.approx(1.9 / 1.91)
+
+
+def test_concentration_counts_features_needed_for_80_percent():
+    contrib = pd.DataFrame({f"temp_mean_{i}h": [v] for i, v in enumerate([70, 10, 10, 5, 3, 2])})
+    assert concentration(contrib, top=2) == {"top2_share": pytest.approx(0.8), "features_for_80pct": 2,
+                                             "n_features": 6}

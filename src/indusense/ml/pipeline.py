@@ -7,8 +7,9 @@ Chaque étape est mesurée (durée, énergie, CO₂). Les règles sont celles de
 2. modèle aux réglages de départ (`models.DEFAULTS`) ;
 3. Optuna sur des plis temporels du train ; le réglage optimisé n'est gardé que s'il bat celui de départ en
    PR-AUC de validation ;
-4. seuil au F-beta maximal sur la validation, puis test lu une seule fois : métriques par heure et Recall par
-   panne (inspection entre `horizon` h et 1 h avant la panne) ;
+4. seuil au F-beta maximal sur la validation, puis test lu une seule fois : métriques par heure, et critère
+   métier, le Recall par panne avec au moins 12 h d'avance (inspection entre 36 h et 13 h avant la panne) : aire
+   sous la courbe Recall par panne / inspections, et au seuil, comparé à un calendrier au même budget ;
 5. SHAP sur le test : effet de chaque famille de features, raisons de chaque alerte ;
 6. modèle enregistré avec ses métadonnées (seuil, features, horizon, réglages).
 """
@@ -25,7 +26,7 @@ from indusense.ml import figures
 from indusense.ml.carbon import measure
 from indusense.ml.config import TrainingConfig
 from indusense.ml.data import Dataset, failures, load_gold, prepare
-from indusense.ml.evaluation import best_f_beta_threshold, evaluate_inspections, hour_metrics
+from indusense.ml.evaluation import best_f_beta_threshold, evaluate_inspections, hour_metrics, inspection_area
 from indusense.ml.explain import by_family, contributions, explain_alerts, mean_abs_by_family, shap_explanation
 from indusense.ml.models import DEFAULTS, LABELS, fit
 from indusense.ml.tracking import git_revision, log_csv, log_figure, log_stage, use_experiment
@@ -97,11 +98,8 @@ def run_training(config: TrainingConfig, gold: pd.DataFrame | None = None) -> Tr
             for split, p in [("val", p_val), ("test", p_test)]:
                 y = data.y("validation" if split == "val" else "test")
                 metrics |= {f"{split}_{k}": v for k, v in hour_metrics(y, p, threshold, config.beta).items()}
-            inspections = evaluate_inspections(data.df, data.masks["test"], p_test, threshold,
-                                               lead_min=1, lead_max=config.horizon)
-            metrics |= {"test_recall_per_failure": inspections["Recall par panne"],
-                        "test_inspections_per_machine_week": inspections["inspections / machine / semaine"],
-                        "test_failures": len(inspections["par panne"]), "threshold": threshold}
+                metrics |= failure_metrics(split, data, p, threshold)
+            metrics["threshold"] = threshold
             log_figure(figures.pr_curves({"validation": (data.y("validation"), p_val),
                                           "test": (data.y("test"), p_test)}, threshold), "evaluation/pr_curves.png")
             log_figure(figures.confusion(data.y("test"), p_test, threshold, f"Test, seuil {threshold:.3f}"),
@@ -145,6 +143,23 @@ def run_training(config: TrainingConfig, gold: pd.DataFrame | None = None) -> Tr
     return TrainingResult(run_id=run.info.run_id, model_uri=info.model_uri,
                           model_version=str(info.registered_model_version), params=params, tuned=tuned,
                           threshold=threshold, metrics=metrics, stages=stages)
+
+
+def failure_metrics(split: str, data: Dataset, p, threshold: float) -> dict:
+    """Critère métier sur un split : aire Recall par panne / inspections (calendrier : 0,5), puis au seuil, Recall
+    par panne avec au moins 12 h d'avance, cas ratés, inspections par semaine, et Recall d'un calendrier au même
+    budget. Pour information, le Recall par panne avec une inspection dans les `horizon` heures qui précèdent."""
+    mask = data.masks["validation" if split == "val" else "test"]
+    lead = evaluate_inspections(data.df, mask, p, threshold)
+    budget = lead["inspections / machine / semaine"]
+    within_horizon = evaluate_inspections(data.df, mask, p, threshold, lead_min=1, lead_max=data.horizon)
+    return {f"{split}_area_recall_per_failure": inspection_area(data.df, mask, p),
+            f"{split}_recall_per_failure": lead["Recall par panne"],
+            f"{split}_failures": len(lead["par panne"]),
+            f"{split}_missed_failures": int((~lead["par panne"]).sum()),
+            f"{split}_inspections_per_machine_week": budget,
+            f"{split}_calendar_recall_same_budget": min(1.0, budget / 7),
+            f"{split}_recall_per_failure_within_horizon": within_horizon["Recall par panne"]}
 
 
 def train(kind: str, data: Dataset, seed: int, **params):

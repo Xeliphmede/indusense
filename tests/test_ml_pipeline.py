@@ -45,7 +45,8 @@ def test_training_pipeline_logs_registers_and_reloads(gold, kind, tmp_path):
 
     run = mlflow.get_run(result.run_id)
     assert run.info.status == "FINISHED"
-    assert {"test_pr_auc", "val_recall", "threshold", "test_recall_per_failure"} <= run.data.metrics.keys()
+    assert {"test_pr_auc", "val_recall", "threshold", "test_recall_per_failure", "val_area_recall_per_failure",
+            "test_calendar_recall_same_budget"} <= run.data.metrics.keys()
     assert run.data.tags["settings"] == ("optimisés" if result.tuned else "départ")
     artifacts = {a.path for folder in ["evaluation", "explainability", "tuning"]
                  for a in mlflow.MlflowClient().list_artifacts(result.run_id, folder)}

@@ -61,8 +61,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {name:10} PR-AUC {m[f'{split}_pr_auc']:.3f}  ROC-AUC {m[f'{split}_roc_auc']:.3f}  "
               f"Precision {m[f'{split}_precision']:.3f}  Recall {m[f'{split}_recall']:.3f}  "
               f"F{config.beta:g} {m[f'{split}_f_beta']:.3f}")
-    print(f"  test : Recall par panne {m['test_recall_per_failure']:.1%} sur {m['test_failures']} pannes, "
-          f"{m['test_inspections_per_machine_week']:.1f} inspections / machine / semaine")
+    print("  critère métier (inspection entre 36 h et 13 h avant la panne) :")
+    for split, name in [("val", "validation"), ("test", "test")]:
+        print(f"  {name:10} aire {m[f'{split}_area_recall_per_failure']:.3f}  "
+              f"Recall par panne {m[f'{split}_recall_per_failure']:.1%} "
+              f"({m[f'{split}_missed_failures']:.0f} ratées sur {m[f'{split}_failures']:.0f})  "
+              f"{m[f'{split}_inspections_per_machine_week']:.1f} inspections / machine / semaine  "
+              f"(calendrier au même budget : {m[f'{split}_calendar_recall_same_budget']:.1%})")
     print("Étapes :")
     for stage, measured in result.stages.items():
         energy = f"  {measured['energy_wh']:.3f} Wh  {measured['co2_g'] * 1000:.2f} mg CO₂" if "energy_wh" in measured else ""

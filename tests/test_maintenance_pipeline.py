@@ -70,7 +70,7 @@ def run(gold_path, outputs, *options):
 
 
 REPORTS = {"baseline.csv", "arbitrage.csv", "stages.csv", "top_features.csv", "family_effect.csv",
-           "alert_reasons.csv", "metrics.json"}
+           "alert_types.csv", "alert_reasons.csv", "metrics.json"}
 
 
 def test_pipeline_writes_model_reports_and_mlflow_run(gold_path, outputs):
@@ -78,7 +78,8 @@ def test_pipeline_writes_model_reports_and_mlflow_run(gold_path, outputs):
 
     assert REPORTS | {"tuning_trials.csv"} <= {p.name for p in reports.iterdir()}
     figures = {p.name for p in (outputs / "reports" / "figures" / "maintenance" / "24h").iterdir()}
-    assert {"pr_curves.png", "optuna_history.png", "shap_beeswarm.png", "shap_bar.png", "shap_waterfall.png"} <= figures
+    assert {"pr_curves.png", "optuna_history.png", "shap_beeswarm.png", "shap_bar.png"} <= figures
+    assert any(name.startswith("shap_waterfall_") for name in figures)
     assert sum(name.startswith("shap_dependence_") for name in figures) == 3
     arbitrage = pd.read_csv(reports / "arbitrage.csv")
     assert len(arbitrage) == 4 and (arbitrage["décision"] == "retenu").sum() == 1
@@ -91,6 +92,20 @@ def test_pipeline_writes_model_reports_and_mlflow_run(gold_path, outputs):
     artifacts = {a.path for a in mlflow.MlflowClient().list_artifacts(run_info.info.run_id, "reports")}
     assert "reports/arbitrage.csv" in artifacts
     assert mlflow.MlflowClient().get_registered_model("indusense-panne-24h").latest_versions
+    alerts = pd.read_csv(reports / "alert_reasons.csv")
+    assert set(alerts["type"]) <= {"rechute", "capteur", "contexte"}
+    assert alerts["fiabilité"].between(0, 1).all() and alerts["détail"].str.contains(" = ").all()
+    types = pd.read_csv(reports / "alert_types.csv", index_col="type")
+    assert types["alertes test"].sum() == len(alerts)
+
+
+def test_unchanged_model_does_not_create_a_new_version(gold_path, outputs):
+    run(gold_path, outputs)
+    run(gold_path, outputs)
+    client = mlflow.MlflowClient(tracking_uri=f"sqlite:///{outputs}/mlflow.db")
+    assert len(client.search_runs([client.get_experiment_by_name(config.MLFLOW_EXPERIMENT).experiment_id])) == 2
+    versions = client.search_model_versions("name='indusense-panne-24h'")
+    assert len(versions) == 1 and versions[0].tags["fingerprint"]
 
 
 def test_pipeline_without_mlflow_creates_no_run(gold_path, outputs):
@@ -127,7 +142,8 @@ def test_predict_from_local_model(gold_path, outputs):
     metadata = json.loads((outputs / "models" / "maintenance_xgboost_24h.meta.json").read_text())
     alerts = pd.read_csv(output)
     assert len(alerts) and (alerts["score"] >= metadata["threshold"] - 1e-4).all()
-    assert alerts["raisons"].str.len().gt(0).all()
+    assert alerts["détail"].str.len().gt(0).all()
+    assert alerts["fiabilité"].notna().all()
 
 
 def test_predict_from_mlflow_registry(gold_path, outputs):

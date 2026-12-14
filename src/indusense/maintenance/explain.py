@@ -6,6 +6,8 @@ mesure, parfois avec des signes opposés : leurs contributions ne se lisent pas 
 famille, elles disent ce que la mesure, dans son ensemble, apporte au score.
 """
 
+import warnings
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -21,6 +23,12 @@ FAMILIES = {
     "incidents passés": ("incident_", "hours_since_last_incident", "type_"),
     "maintenance": ("maintenance_", "days_since_last_maintenance"),
 }
+
+
+# Type d'une alerte selon la famille qui la pousse le plus : une rechute (incidents récents) n'a pas la même
+# fiabilité qu'un signal capteur ou que le contexte (maintenance, production)
+ALERT_TYPES = {"incidents passés": "rechute", "température": "capteur", "pression": "capteur", "tension": "capteur",
+               "rotation": "capteur", "production": "contexte", "maintenance": "contexte"}
 
 
 def feature_family(feature: str) -> str:
@@ -72,13 +80,48 @@ def contributions(explanation: shap.Explanation, index: pd.Index) -> pd.DataFram
     return pd.DataFrame(explanation.values, index=index, columns=explanation.feature_names)
 
 
-def explain_alerts(scores: pd.Series, family_contributions: pd.DataFrame, threshold: float,
+def alert_type(family_contributions: pd.Series) -> str:
+    """Type d'une alerte : celui de la famille qui pousse le plus vers l'alerte (`ALERT_TYPES`)."""
+    return ALERT_TYPES[family_contributions.idxmax()]
+
+
+def _value(value) -> str:
+    return "absente" if pd.isna(value) else f"{value:.4g}"
+
+
+def feature_reasons(contributions: pd.Series, values: pd.Series, n: int = 3) -> str:
+    """Les `n` features qui poussent le plus vers l'alerte, avec leur valeur : `feature = valeur ; …`."""
+    top = contributions[contributions > 0].nlargest(n)
+    return " ; ".join(f"{name} = {_value(values[name])}" for name in top.index) or "aucune"
+
+
+def explain_alerts(scores: pd.Series, contributions: pd.DataFrame, X: pd.DataFrame, threshold: float,
                    n_reasons: int = 3) -> pd.DataFrame:
-    """Une ligne par alerte (score ≥ seuil) : score et familles qui poussent le plus vers l'alerte."""
+    """Une ligne par alerte (score ≥ seuil) : score, type d'alerte (rechute, capteur, contexte), familles qui
+    poussent vers l'alerte, de la plus forte à la plus faible, et les features décisives avec leur valeur.
+    `contributions` (SHAP, une colonne par feature) doit couvrir les alertes."""
     alerts = scores.index[scores >= threshold]
-    return pd.DataFrame({"score": scores[alerts].round(4),
-                         "raisons": [reasons(family_contributions.loc[i], n_reasons) for i in alerts]},
-                        index=alerts)
+    families = by_family(contributions.loc[alerts])
+    return pd.DataFrame({
+        "score": scores[alerts].round(4),
+        "type": [alert_type(families.loc[i]) for i in alerts],
+        "familles": [", ".join(families.loc[i][lambda f: f > 0].sort_values(ascending=False).index) or "aucune"
+                     for i in alerts],
+        "détail": [feature_reasons(contributions.loc[i], X.loc[i], n_reasons) for i in alerts],
+    }, index=alerts)
+
+
+ALERT_COLUMNS = ["score", "type", "familles", "détail"]
+
+
+def alert_explanations(model, X: pd.DataFrame, scores: pd.Series, threshold: float,
+                       background: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Explique les alertes de `X` (score ≥ seuil) : SHAP sur ces seules lignes, puis `explain_alerts`."""
+    alerts = scores.index[scores >= threshold]
+    if alerts.empty:
+        return pd.DataFrame(columns=ALERT_COLUMNS)
+    contrib = contributions(shap_explanation(model, X.loc[alerts], background), alerts)
+    return explain_alerts(scores[alerts], contrib, X, threshold)
 
 
 def mean_abs_by_family(family_contributions: pd.DataFrame) -> pd.Series:
@@ -93,15 +136,20 @@ def sample_rows(X: pd.DataFrame, n: int, seed: int = 42) -> pd.DataFrame:
 
 
 def top_features(contributions: pd.DataFrame, X: pd.DataFrame, n: int = 10) -> pd.DataFrame:
-    """Les `n` features au plus fort impact moyen (|contribution| moyenne), leur part de l'impact total, et la
-    direction : corrélation entre la valeur de la feature et sa contribution (positive : une valeur haute pousse
-    vers la panne)."""
+    """Les `n` features au plus fort impact moyen (|contribution| moyenne), leur part de l'impact total, et l'effet
+    d'une hausse de la valeur, lu sur les heures où la feature est renseignée (corrélation de rang entre valeur et
+    contribution : au-delà de ±0,3, l'effet est dit monotone). Une feature absente (`NaN`, par exemple aucun incident
+    dans la fenêtre) a sa propre contribution moyenne : elle ne se déduit pas de la direction."""
     impact = contributions.abs().mean()
     top = impact.nlargest(n).index
-    direction = pd.Series({f: X[f].corr(contributions[f]) for f in top})
+    with warnings.catch_warnings():  # contribution constante (feature jamais utilisée) : corrélation indéfinie
+        warnings.simplefilter("ignore", RuntimeWarning)
+        rank = pd.Series({f: X[f].corr(contributions[f], method="spearman") for f in top})
+    effect = np.select([rank > 0.3, rank < -0.3], ["augmente le risque", "diminue le risque"], "non monotone")
+    missing = pd.Series({f: contributions.loc[X[f].isna(), f].mean() if X[f].isna().any() else np.nan for f in top})
     return pd.DataFrame({"impact moyen": impact[top], "part de l'impact": impact[top] / impact.sum(),
-                         "corrélation valeur ↔ contribution": direction,
-                         "valeur haute": np.where(direction > 0, "pousse vers la panne", "éloigne de la panne")})
+                         "effet d'une hausse": effect, "corrélation de rang": rank,
+                         "part absente": X[top].isna().mean(), "contribution si absente": missing})
 
 
 def concentration(contributions: pd.DataFrame, top: int = 5) -> dict:

@@ -101,6 +101,15 @@ def failure_metrics(data: Dataset, split: str, proba: np.ndarray, threshold: flo
             "recall_per_failure_within_horizon": within["Recall par panne"]}
 
 
+def alert_precision(types: pd.Series, y: pd.Series) -> pd.DataFrame:
+    """Par type d'alerte (rechute, capteur, contexte) : nombre d'alertes, part, et Precision (part suivie d'une panne
+    dans l'horizon), à comparer au taux de positifs du split."""
+    table = pd.DataFrame({"type": types, "panne": y.loc[types.index]}).groupby("type")["panne"].agg(["size", "mean"])
+    table = table.rename(columns={"size": "alertes", "mean": "precision"}).sort_values("precision", ascending=False)
+    table.insert(1, "part", table["alertes"] / table["alertes"].sum())
+    return table
+
+
 def model_scores(model, data: Dataset, split: str = "validation") -> dict:
     """PR-AUC et ROC-AUC d'un modèle sur un split, et aire Recall par panne (critère métier)."""
     proba = model.predict_proba(data.X(split))[:, 1]

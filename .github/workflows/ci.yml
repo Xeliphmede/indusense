@@ -11,9 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-      - name: Dépendances (dev + ml, versions du lockfile)
+      - name: "Dépendances : dev et ml, versions du lockfile"
         run: uv sync --locked
       - name: Lint
         run: uv run ruff check src scripts tests
-      - name: Tests (pipeline de maintenance compris, sur un gold synthétique ; PostgreSQL absent : tests d'intégration ignorés)
+      - name: "Tests : pipeline de maintenance sur un gold synthétique, intégration PostgreSQL ignorée"
         run: uv run pytest -q

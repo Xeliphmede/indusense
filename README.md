@@ -24,11 +24,14 @@ extensions Python et Jupyter pour les notebooks.
 ```shell
 git clone git@github.com:Xeliphmede/indusense.git
 cd indusense
-uv sync
+uv sync                               # dépendances du projet, de dev et du groupe ml (maintenance prédictive)
 cp .env.example .env                  # puis remplacer chaque change-me
 sudo docker compose up -d db admin    # PostgreSQL, et pgAdmin sur http://localhost:8081
 uv run alembic upgrade head           # schémas bronze, silver et gold
 ```
+
+Les bibliothèques de modélisation (scikit-learn, XGBoost, Optuna, SHAP, CodeCarbon, MLflow, matplotlib) forment le
+groupe `ml`, installé par défaut ; `uv sync --group ml` le réinstalle après un `uv sync --no-default-groups`.
 
 ## Utilisation
 
@@ -44,19 +47,46 @@ uv run indusense gold build [--batch-id <id>]  # reconstruire le gold d'un batch
 ### Entraîner et prédire
 
 ```shell
-uv run python scripts/run_maintenance_pipeline.py            # données → entraînement → optimisation → évaluation → explicabilité → sauvegarde
-uv run python scripts/run_maintenance_pipeline.py --quick    # vérification rapide de la chaîne (2 essais Optuna sur 2 plis)
-uv run python scripts/run_maintenance_predict.py          # alertes du dernier modèle enregistré sur le split test, avec leurs raisons
-uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # runs, métriques, figures, modèles : http://localhost:5000
+uv run python scripts/run_maintenance_pipeline.py --horizon 24                    # réglages de départ
+uv run python scripts/run_maintenance_pipeline.py --horizon 24 --tune --n-trials 40   # avec optimisation Optuna
+uv run python scripts/run_maintenance_pipeline.py --no-mlflow                     # sans run MLflow
+uv run python scripts/run_maintenance_pipeline.py --quick --no-carbon             # vérification rapide
+uv run python scripts/run_maintenance_predict.py                                  # alertes du modèle de models/ sur le split test
 ```
 
-`scripts/run_maintenance_pipeline.py` lit le gold publié sur Hugging Face (ou `--gold <parquet>`), entraîne XGBoost sur la cible
-« panne dans les 24 h », l'optimise avec Optuna sur des plis temporels du train (le réglage optimisé n'est gardé que
-s'il bat celui de départ en validation), fixe le seuil au F2 maximal sur la validation, évalue sur le test, explique
-le modèle avec SHAP par famille de features et enregistre tout dans MLflow : paramètres, métriques, figures, raisons
-de chaque alerte, durée, énergie et CO₂ de chaque étape (CodeCarbon), et le modèle dans le registre
-(`indusense-panne-24h`) avec son seuil. `--help` liste les options (`--model`, `--no-tune`, `--trials`…).
-`scripts/run_maintenance_predict.py` écrit ses alertes dans `artifacts/predictions/`.
+`scripts/run_maintenance_pipeline.py` lit le gold publié sur Hugging Face (ou `--gold <parquet>`), puis :
+
+1. entraîne XGBoost et ses deux baselines (régression logistique, Random Forest) sur la cible « panne dans les
+   24 h », chacun mesuré par CodeCarbon ;
+2. avec `--tune`, optimise le modèle retenu avec Optuna (TPE, élagage des essais sans avenir, `--n-trials`,
+   `--timeout`, `--space large|narrow`) sur des plis temporels du train ; le réglage optimisé n'est gardé que s'il
+   bat celui de départ en PR-AUC de validation ;
+3. fixe le seuil au F2 maximal sur la validation, évalue sur le test (métriques par heure et Recall par panne avec
+   12 h d'avance) et dresse le tableau d'arbitrage performance / CO₂ / interprétabilité ;
+4. explique le modèle avec SHAP sur un échantillon de validation (top 10, beeswarm, waterfall, dependence) et donne
+   les raisons de chaque alerte du test ;
+5. sauvegarde le modèle dans `models/`, les rapports dans `reports/maintenance/<h>h/` (`baseline.csv`,
+   `arbitrage.csv`, `stages.csv`, `emissions.csv`, `top_features.csv`, `alert_reasons.csv`, `metrics.json`…) et les
+   figures dans `reports/figures/maintenance/<h>h/`, en écrasant l'exécution précédente : deux exécutions donnent
+   les mêmes résultats ;
+6. sauf `--no-mlflow`, enregistre tout dans un run MLflow et le modèle dans le registre (`indusense-panne-24h`).
+
+`--help` liste les options. `scripts/run_maintenance_predict.py` écrit ses alertes dans `reports/predictions/` ;
+`--model-uri models:/indusense-panne-24h/latest` prend le modèle du registre MLflow au lieu de `models/`.
+
+### Consulter les runs (MLflow)
+
+```shell
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db    # puis ouvrir http://127.0.0.1:5000
+```
+
+- Arrêter : `Ctrl+C` dans le terminal qui l'a lancé. Port déjà pris : ajouter `--port 5001`.
+- `--backend-store-uri` est nécessaire : les runs sont dans la base SQLite `mlflow.db` à la racine du projet ; sans
+  cette option, l'interface lit un dossier `mlruns/` vide et n'affiche aucun run. Les fichiers (figures, rapports,
+  modèles) sont dans `mlruns/`.
+- Dans l'interface : expérience `indusense` → un run par exécution (`xgboost-24h`), avec ses paramètres, ses
+  métriques (`val_*`, `test_*`, `stage_*` pour la durée, l'énergie et le CO₂), ses artefacts (`reports/`,
+  `figures/`, `model/`) ; onglet *Models* → `indusense-panne-24h` et ses versions.
 
 Chaque commande a un code de sortie 1 en cas d'erreur. Le pipeline ne migre jamais la base : si les contrats ne
 correspondent plus au schéma, il le signale et s'arrête.
@@ -71,6 +101,7 @@ de base aux contrats bronze. Les rapports d'exécution sont dans `artifacts/inge
 | `bronze.ipynb` | Ingestion bronze pas à pas : profils, décisions métier, contrats, validation, chargement, contrôles |
 | `silver.ipynb` | Pipeline complet, contrôles du typage et état des lieux des anomalies |
 | `gold.ipynb` | Gold du dernier batch : découpage, classes, valeurs aberrantes, NULL, corrélations, pouvoir séparateur, anti-fuite |
+| `02_optimisation_explicabilite.ipynb` | Optimisation Optuna, coût carbone, explicabilité SHAP, cartographie vers `src/`, arbitrage et recommandation |
 
 Les notebooks sont versionnés avec leurs sorties : réexécuter avant de committer.
 
@@ -94,15 +125,16 @@ src/indusense/
   bronze/               contrats, validation, chargement            (docs/bronze.md)
   silver/               typage, dédoublonnage, fidélité, rapports   (docs/silver.md)
   gold/                 cibles, découpage, scaling, variables       (docs/gold.md)
-  maintenance/          modélisation : data, model, train, tune, carbon, explain, evaluate
-  config.py             chemins, graine, pays CodeCarbon, source du gold, MLflow
+  maintenance/          maintenance prédictive : data, model, train, tune, carbon, explain, evaluate, predict
+  config.py             chemins (models/, reports/), graine, pays CodeCarbon, source du gold, MLflow
   pipeline.py, cli.py, settings.py
-scripts/                train.py (chaîne d'entraînement complète), predict.py (alertes d'un modèle enregistré)
+scripts/                run_maintenance_pipeline.py (chaîne complète), run_maintenance_predict.py (alertes)
 migrations/             migrations Alembic des schémas bronze, silver et gold
 docs/                   documentation des couches, ADR, supports de cours
 tests/                  tests pytest
 *.ipynb                 notebooks
-artifacts/              cartes, rapports et prédictions générés (non versionnés)
+artifacts/              cartes et rapports d'ingestion générés (non versionnés)
+models/, reports/       modèle de maintenance, rapports, figures et prédictions (non versionnés)
 mlflow.db, mlruns/      suivi MLflow : runs et modèles enregistrés (non versionnés)
 ```
 
@@ -115,13 +147,15 @@ mlflow.db, mlruns/      suivi MLflow : runs et modèles enregistrés (non versio
 | `pydantic-settings` | Configuration lue dans `.env` |
 | `jsonschema` | Validation des contrats |
 | `pandera` | Contrôle de fidélité du silver au bronze |
-| `scikit-learn`, `xgboost` | Modèles |
-| `optuna` | Optimisation des hyperparamètres |
-| `shap` | Explicabilité des prédictions |
-| `codecarbon` | Énergie et CO₂ de l'entraînement |
-| `mlflow` | Suivi des runs et registre des modèles |
-| `matplotlib` | Graphiques |
+| `scikit-learn`, `xgboost` (ml) | Modèles |
+| `optuna` (ml) | Optimisation des hyperparamètres |
+| `shap` (ml) | Explicabilité des prédictions |
+| `codecarbon` (ml) | Énergie et CO₂ de l'entraînement |
+| `mlflow` (ml) | Suivi des runs et registre des modèles |
+| `matplotlib` (ml) | Graphiques |
 | `pytest`, `ipykernel` (dev) | Tests, notebooks |
+
+(ml) : groupe de dépendances `ml`, (dev) : groupe `dev`, tous deux installés par `uv sync`.
 
 ## Contribution
 

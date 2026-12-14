@@ -18,3 +18,7 @@ artifacts/
 # MLflow : runs et modèles enregistrés (voir src/indusense/maintenance/train.py)
 mlflow.db
 mlruns/
+
+# Maintenance : modèle sauvegardé et rapports, régénérés par scripts/run_maintenance_pipeline.py
+models/
+reports/

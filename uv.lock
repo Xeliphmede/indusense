@@ -827,24 +827,18 @@ wheels = [
 name = "indusense"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["dev", "ml"]
 dependencies = [
     { name = "alembic" },
-    { name = "codecarbon" },
     { name = "huggingface-hub" },
     { name = "jsonschema" },
-    { name = "matplotlib" },
-    { name = "mlflow" },
-    { name = "optuna" },
     { name = "pandas" },
     { name = "pandera" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyarrow" },
     { name = "pydantic-settings" },
-    { name = "scikit-learn" },
-    { name = "shap" },
     { name = "sqlalchemy" },
     { name = "sqlglot" },
-    { name = "xgboost" },
 ]
 
 [package.dev-dependencies]
@@ -852,32 +846,43 @@ dev = [
     { name = "ipykernel" },
     { name = "pytest" },
 ]
+ml = [
+    { name = "codecarbon" },
+    { name = "matplotlib" },
+    { name = "mlflow" },
+    { name = "optuna" },
+    { name = "scikit-learn" },
+    { name = "shap" },
+    { name = "xgboost" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
-    { name = "codecarbon", specifier = ">=3.3.3" },
     { name = "huggingface-hub", specifier = ">=2.6.0" },
     { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "matplotlib", specifier = ">=3.11.2" },
-    { name = "mlflow", specifier = ">=3.18.1" },
-    { name = "optuna", specifier = ">=5.1.0" },
     { name = "pandas", specifier = ">=3.1.1" },
     { name = "pandera", specifier = ">=0.36.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pydantic-settings", specifier = ">=2.16.3" },
-    { name = "scikit-learn", specifier = ">=1.9.1" },
-    { name = "shap", specifier = ">=0.54.1" },
     { name = "sqlalchemy", specifier = ">=2.1.9" },
     { name = "sqlglot", specifier = ">=30.33.0" },
-    { name = "xgboost", specifier = ">=3.4.1" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "pytest", specifier = ">=9.2.0" },
+]
+ml = [
+    { name = "codecarbon", specifier = ">=3.3.3" },
+    { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "mlflow", specifier = ">=3.18.1" },
+    { name = "optuna", specifier = ">=5.1.0" },
+    { name = "scikit-learn", specifier = ">=1.9.1" },
+    { name = "shap", specifier = ">=0.54.1" },
+    { name = "xgboost", specifier = ">=3.4.1" },
 ]
 
 [[package]]

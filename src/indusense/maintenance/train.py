@@ -1,37 +1,84 @@
-"""Entraînement (`fit`) et suivi MLflow : runs, registre des modèles, rechargement.
+"""Entraînement (`fit`), sauvegarde locale des modèles et suivi MLflow (runs, registre, rechargement).
 
 Par défaut, base SQLite `mlflow.db` et artefacts dans `mlruns/`, à la racine du projet (`config`, non versionnés).
 Interface : `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 """
 
+import json
 import subprocess
+import warnings
+from pathlib import Path
 
-import matplotlib.pyplot as plt
+import joblib
 import mlflow
 import pandas as pd
+from mlflow.models import infer_signature
+from xgboost import XGBClassifier
 
 from indusense import config
-from indusense.maintenance.model import make_model
+from indusense.maintenance.model import make_model, scale_pos_weight
+
+# Sérialisation skops des modèles scikit-learn par MLflow : types déclarés sûrs, le fichier est produit ici même
+SKOPS_TRUSTED_TYPES = {"logreg": ["numpy.dtype"],  # SimpleImputer
+                       "random_forest": ["sklearn.tree._tree.Tree"]}
 
 
 def fit(kind: str, X_train: pd.DataFrame, y_train: pd.Series, X_valid: pd.DataFrame | None = None,
-        y_valid: pd.Series | None = None, seed: int = 42, **params):
-    """Entraîne `kind` sur le train. XGBoost compense le déséquilibre par `scale_pos_weight` (calculé sur le train)
-    et s'arrête quand la PR-AUC ne progresse plus sur (`X_valid`, `y_valid`), obligatoires pour lui."""
+        y_valid: pd.Series | None = None, seed: int = 42, callbacks: list | None = None, **params):
+    """Entraîne `kind` sur le train. XGBoost compense le déséquilibre par `scale_pos_weight` (par défaut
+    négatifs / positifs du train) et s'arrête quand la PR-AUC ne progresse plus sur (`X_valid`, `y_valid`),
+    obligatoires pour lui."""
     if kind != "xgboost":
         return make_model(kind, seed, **params).fit(X_train, y_train)
     if X_valid is None or y_valid is None:
         raise ValueError("XGBoost a besoin d'une validation pour l'arrêt précoce")
-    scale_pos_weight = (y_train == 0).sum() / (y_train == 1).sum()
-    model = make_model(kind, seed, scale_pos_weight=scale_pos_weight, **params)
+    params = {"scale_pos_weight": scale_pos_weight(y_train)} | params
+    model = make_model(kind, seed, callbacks=callbacks, **params)
     return model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], verbose=False)
 
 
-def use_experiment(tracking_uri: str, experiment: str, artifact_location: str) -> str:
-    """Pointe MLflow sur `tracking_uri` et renvoie l'id de l'expérience, créée au besoin."""
-    mlflow.set_tracking_uri(tracking_uri)
-    found = mlflow.get_experiment_by_name(experiment)
-    return found.experiment_id if found else mlflow.create_experiment(experiment, artifact_location=artifact_location)
+# --- Sauvegarde locale --------------------------------------------------------------------------------------------
+
+def model_path(kind: str, horizon: int) -> Path:
+    """Chemin, sans extension, du modèle sauvegardé : `models/maintenance_<modèle>_<h>h`."""
+    return config.MODELS_DIR / f"maintenance_{kind}_{horizon}h"
+
+
+def save_model(model, kind: str, metadata: dict, path: Path) -> list[Path]:
+    """Écrit le modèle (XGBoost : `.json` natif ; sinon `.joblib`) et ses métadonnées (`.meta.json` : seuil,
+    features, horizon, réglages…). Écrase une sauvegarde précédente. Renvoie les fichiers écrits."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    model_file = path.with_suffix(".json" if kind == "xgboost" else ".joblib")
+    if kind == "xgboost":
+        model.save_model(model_file)
+    else:
+        joblib.dump(model, model_file)
+    meta_file = path.with_suffix(".meta.json")
+    meta_file.write_text(json.dumps({"kind": kind} | metadata, ensure_ascii=False, indent=2, default=str))
+    return [model_file, meta_file]
+
+
+def load_local_model(path: Path):
+    """Recharge un modèle écrit par `save_model` et ses métadonnées."""
+    metadata = json.loads(path.with_suffix(".meta.json").read_text())
+    if metadata["kind"] == "xgboost":
+        model = XGBClassifier()
+        model.load_model(path.with_suffix(".json"))
+    else:
+        model = joblib.load(path.with_suffix(".joblib"))
+    return model, metadata
+
+
+# --- MLflow ------------------------------------------------------------------------------------------------------
+
+def use_experiment(tracking_uri: str | None = None, experiment: str | None = None) -> str:
+    """Pointe MLflow sur `tracking_uri` (défaut : `config`) et renvoie l'id de l'expérience, créée au besoin avec ses
+    artefacts dans `config.MLFLOW_ARTIFACTS`."""
+    mlflow.set_tracking_uri(tracking_uri or config.MLFLOW_TRACKING_URI)
+    name = experiment or config.MLFLOW_EXPERIMENT
+    found = mlflow.get_experiment_by_name(name)
+    return found.experiment_id if found else mlflow.create_experiment(
+        name, artifact_location=config.MLFLOW_ARTIFACTS.as_uri())
 
 
 def git_revision() -> str:
@@ -46,23 +93,35 @@ def git_revision() -> str:
     return commit + ("-dirty" if dirty else "")
 
 
-def log_figure(fig: plt.Figure, path: str) -> None:
-    mlflow.log_figure(fig, path)
-    plt.close(fig)
-
-
-def log_csv(df: pd.DataFrame, path: str, index: bool = True) -> None:
-    mlflow.log_text(df.to_csv(index=index), path)
-
-
-def log_stage(stage: str, measured: dict) -> None:
-    """Durée, énergie et CO₂ d'une étape, en métriques `<grandeur>_<étape>`."""
-    mlflow.log_metrics({f"{name}_{stage}": value for name, value in measured.items()})
+def log_run(experiment_id: str, run_name: str, params: dict, metrics: dict, tags: dict,
+            artifact_dirs: dict[str, Path], model, kind: str, metadata: dict, X_example: pd.DataFrame, scores,
+            registered_name: str, data: pd.DataFrame | None = None):
+    """Un run MLflow complet : réglages, métriques, tags, contenu de chaque dossier de `artifact_dirs` (nom du
+    dossier d'artefacts → dossier local), jeu de données, puis le modèle (flavor natif, signature, exemple d'entrée,
+    métadonnées), enregistré dans le registre sous `registered_name`. Renvoie l'id du run et le `ModelInfo`."""
+    X_example = X_example.astype("float64")  # entiers en float : une valeur manquante reste admise
+    if kind == "xgboost":
+        flavor, options = mlflow.xgboost, {}
+    else:
+        flavor, options = mlflow.sklearn, {"skops_trusted_types": SKOPS_TRUSTED_TYPES[kind]}
+    with mlflow.start_run(experiment_id=experiment_id, run_name=run_name) as run:
+        mlflow.set_tags(tags | {"git_revision": git_revision()})
+        mlflow.log_params(params)
+        mlflow.log_metrics({k: float(v) for k, v in metrics.items() if v is not None and pd.notna(v)})
+        for name, folder in artifact_dirs.items():
+            mlflow.log_artifacts(str(folder), artifact_path=name)
+        if data is not None:
+            with warnings.catch_warnings():  # schéma descriptif : l'avertissement sur les entiers vise la signature
+                warnings.simplefilter("ignore", UserWarning)
+                mlflow.log_input(mlflow.data.from_pandas(data, name="gold"), context="training")
+        info = flavor.log_model(model, name="model", registered_model_name=registered_name,
+                                signature=infer_signature(X_example, scores), input_example=X_example.head(5),
+                                metadata=metadata, **options)
+    return run.info.run_id, info
 
 
 def load_model(model_uri: str):
-    """Recharge un modèle enregistré avec son flavor natif (XGBoost ou scikit-learn) et ses métadonnées
-    (seuil, features, horizon…)."""
+    """Recharge un modèle du registre avec son flavor natif (XGBoost ou scikit-learn) et ses métadonnées."""
     info = mlflow.models.get_model_info(model_uri)
     flavor = mlflow.xgboost if "xgboost" in info.flavors else mlflow.sklearn
     return flavor.load_model(model_uri), info.metadata or {}

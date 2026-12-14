@@ -1,6 +1,6 @@
 # B5 — Synthèse : choix de la métrique et du modèle
 
-Détails : `machine-learning.ipynb`, `tuning-optuna.ipynb`, pipeline `scripts/train.py`,
+Détails : `machine-learning.ipynb`, `tuning-optuna.ipynb`, pipeline `scripts/run_maintenance_pipeline.py`,
 [model card du modèle retenu](model_cards/xgboost_24h.md), [datasheet](datasheet.md). Modèles écartés :
 [régression logistique 12-36 h](model_cards/logistic_regression_12-36h.md),
 [XGBoost 12-36 h](model_cards/xgboost_12-36h.md).

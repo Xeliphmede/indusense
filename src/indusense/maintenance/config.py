@@ -2,27 +2,23 @@
 
 from dataclasses import dataclass, replace
 
-from indusense.ml.data import GOLD_URL
-from indusense.settings import PROJECT_ROOT
-
-MLFLOW_DB = PROJECT_ROOT / "mlflow.db"
-MLFLOW_ARTIFACTS = PROJECT_ROOT / "mlruns"
+from indusense import config
 
 
 @dataclass(frozen=True)
 class TrainingConfig:
-    gold: str = GOLD_URL  # parquet du gold : chemin local ou URL (hf://…)
+    gold: str = config.GOLD_URL  # parquet du gold : chemin local ou URL (hf://…)
     horizon: int = 24  # cible : panne entre t+1 h et t+horizon
     model: str = "xgboost"  # logreg, random_forest ou xgboost
     tune: bool = True
     n_trials: int = 24  # budget de tuning-optuna.ipynb pour XGBoost
     n_folds: int = 3
     beta: float = 2.0  # seuil au F-beta maximal : le Recall compte β fois plus que la Precision
-    seed: int = 42
+    seed: int = config.RANDOM_SEED
     carbon: bool = True  # mesurer énergie et CO₂ de chaque étape
-    tracking_uri: str = f"sqlite:///{MLFLOW_DB}"
-    artifact_location: str = MLFLOW_ARTIFACTS.as_uri()  # utilisé à la création de l'expérience
-    experiment: str = "indusense"
+    tracking_uri: str = config.MLFLOW_TRACKING_URI
+    artifact_location: str = config.MLFLOW_ARTIFACTS.as_uri()  # utilisé à la création de l'expérience
+    experiment: str = config.MLFLOW_EXPERIMENT
     registered_model: str = "indusense-panne-24h"
 
     def quick(self) -> "TrainingConfig":

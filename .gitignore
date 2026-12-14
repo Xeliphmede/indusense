@@ -15,6 +15,6 @@ artifacts/
 # Local configuration (secrets) : see .env.example
 .env
 
-# MLflow : runs et modèles enregistrés (voir src/indusense/ml/tracking.py)
+# MLflow : runs et modèles enregistrés (voir src/indusense/maintenance/train.py)
 mlflow.db
 mlruns/

@@ -1,9 +1,10 @@
-"""Construction des modèles de `indusense.ml.models`."""
+"""Construction des modèles de `indusense.maintenance.model`."""
 
 import pandas as pd
 import pytest
 
-from indusense.ml.models import DEFAULTS, fit, make_model
+from indusense.maintenance.model import DEFAULTS, make_model
+from indusense.maintenance.train import fit
 
 
 def test_params_override_defaults_and_keep_the_others():

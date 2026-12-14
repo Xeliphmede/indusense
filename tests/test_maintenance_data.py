@@ -1,10 +1,10 @@
-"""Cible sans fuite et validation croisée temporelle de `indusense.ml.data`, sur de petites séries construites à la main."""
+"""Cible sans fuite et validation croisée temporelle de `indusense.maintenance.data`, sur de petites séries construites à la main."""
 
 import numpy as np
 import pandas as pd
 
-from indusense.ml.data import feature_columns, incident_between, time_series_folds
-from indusense.ml.evaluation import LEAD_MAX
+from indusense.maintenance.data import feature_columns, incident_between, time_series_folds
+from indusense.maintenance.evaluate import LEAD_MAX
 
 
 def test_feature_columns_exclude_leakage_labels_and_identifiers():

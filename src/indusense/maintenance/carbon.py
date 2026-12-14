@@ -10,7 +10,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-COUNTRY = "FRA"
+from indusense import config
 
 
 @contextmanager
@@ -23,7 +23,7 @@ def measure(stage: str, enabled: bool = True) -> Iterator[dict]:
         from codecarbon import OfflineEmissionsTracker
 
         logging.getLogger("codecarbon").setLevel(logging.ERROR)  # avertissement RAPL : voir la docstring
-        tracker = OfflineEmissionsTracker(project_name="indusense", experiment_name=stage, country_iso_code=COUNTRY,
+        tracker = OfflineEmissionsTracker(project_name="indusense", experiment_name=stage, country_iso_code=config.COUNTRY_ISO_CODE,
                                           tracking_mode="process", measure_power_secs=1, log_level="error",
                                           output_methods=[])
         tracker.start()

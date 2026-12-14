@@ -1,7 +1,7 @@
 """Rejoue toute la chaîne d'entraînement en une commande et enregistre le modèle dans MLflow.
 
-    uv run python scripts/train.py              # XGBoost, cible 24 h, optimisation Optuna (24 essais)
-    uv run python scripts/train.py --quick      # vérification rapide de la chaîne (2 essais, 2 plis)
+    uv run python scripts/run_maintenance_pipeline.py              # XGBoost, cible 24 h, optimisation Optuna (24 essais)
+    uv run python scripts/run_maintenance_pipeline.py --quick      # vérification rapide de la chaîne (2 essais, 2 plis)
     uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # consulter les runs
 """
 
@@ -13,8 +13,8 @@ from dataclasses import replace
 
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
-from indusense.ml.config import TrainingConfig  # noqa: E402
-from indusense.ml.models import DEFAULTS  # noqa: E402
+from indusense.maintenance.config import TrainingConfig  # noqa: E402
+from indusense.maintenance.model import DEFAULTS  # noqa: E402
 
 
 def parse_config(argv: list[str] | None = None) -> TrainingConfig:
@@ -48,7 +48,7 @@ def parse_config(argv: list[str] | None = None) -> TrainingConfig:
 
 def main(argv: list[str] | None = None) -> int:
     config = parse_config(argv)
-    from indusense.ml.pipeline import run_training
+    from indusense.maintenance.pipeline import run_training
 
     logging.getLogger("mlflow").setLevel(logging.WARNING)  # après l'import : MLflow règle son logger à l'import
 

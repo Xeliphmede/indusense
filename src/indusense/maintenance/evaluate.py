@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, confusion_matrix, precision_recall_curve, roc_auc_score
 
-from indusense.ml.data import failures
+from indusense.maintenance.data import failures
 
 LEAD_MIN, LEAD_MAX = 13, 36  # incident entre t+13 h et t+36 h : au moins 12 h d'avance (cible 7.1, règle d'inspection 8.1)
 COOLDOWN = 24  # heures pendant lesquelles une machine inspectée ne déclenche plus d'inspection

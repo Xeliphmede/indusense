@@ -11,8 +11,8 @@ import optuna
 import pandas as pd
 from sklearn.metrics import average_precision_score
 
-from indusense.ml.data import Dataset, time_series_folds
-from indusense.ml.models import fit
+from indusense.maintenance.data import Dataset, time_series_folds
+from indusense.maintenance.train import fit
 
 N_STARTUP_TRIALS = 5  # essais au hasard avant que TPE prenne la main
 

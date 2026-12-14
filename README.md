@@ -44,19 +44,19 @@ uv run indusense gold build [--batch-id <id>]  # reconstruire le gold d'un batch
 ### Entraîner et prédire
 
 ```shell
-uv run python scripts/train.py            # données → entraînement → optimisation → évaluation → explicabilité → sauvegarde
-uv run python scripts/train.py --quick    # vérification rapide de la chaîne (2 essais Optuna sur 2 plis)
-uv run python scripts/predict.py          # alertes du dernier modèle enregistré sur le split test, avec leurs raisons
+uv run python scripts/run_maintenance_pipeline.py            # données → entraînement → optimisation → évaluation → explicabilité → sauvegarde
+uv run python scripts/run_maintenance_pipeline.py --quick    # vérification rapide de la chaîne (2 essais Optuna sur 2 plis)
+uv run python scripts/run_maintenance_predict.py          # alertes du dernier modèle enregistré sur le split test, avec leurs raisons
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # runs, métriques, figures, modèles : http://localhost:5000
 ```
 
-`scripts/train.py` lit le gold publié sur Hugging Face (ou `--gold <parquet>`), entraîne XGBoost sur la cible
+`scripts/run_maintenance_pipeline.py` lit le gold publié sur Hugging Face (ou `--gold <parquet>`), entraîne XGBoost sur la cible
 « panne dans les 24 h », l'optimise avec Optuna sur des plis temporels du train (le réglage optimisé n'est gardé que
 s'il bat celui de départ en validation), fixe le seuil au F2 maximal sur la validation, évalue sur le test, explique
 le modèle avec SHAP par famille de features et enregistre tout dans MLflow : paramètres, métriques, figures, raisons
 de chaque alerte, durée, énergie et CO₂ de chaque étape (CodeCarbon), et le modèle dans le registre
 (`indusense-panne-24h`) avec son seuil. `--help` liste les options (`--model`, `--no-tune`, `--trials`…).
-`scripts/predict.py` écrit ses alertes dans `artifacts/predictions/`.
+`scripts/run_maintenance_predict.py` écrit ses alertes dans `artifacts/predictions/`.
 
 Chaque commande a un code de sortie 1 en cas d'erreur. Le pipeline ne migre jamais la base : si les contrats ne
 correspondent plus au schéma, il le signale et s'arrête.
@@ -94,7 +94,8 @@ src/indusense/
   bronze/               contrats, validation, chargement            (docs/bronze.md)
   silver/               typage, dédoublonnage, fidélité, rapports   (docs/silver.md)
   gold/                 cibles, découpage, scaling, variables       (docs/gold.md)
-  ml/                   modélisation : data, models, tuning, evaluation, explain, carbon, tracking, pipeline
+  maintenance/          modélisation : data, model, train, tune, carbon, explain, evaluate
+  config.py             chemins, graine, pays CodeCarbon, source du gold, MLflow
   pipeline.py, cli.py, settings.py
 scripts/                train.py (chaîne d'entraînement complète), predict.py (alertes d'un modèle enregistré)
 migrations/             migrations Alembic des schémas bronze, silver et gold

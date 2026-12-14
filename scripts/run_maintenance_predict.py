@@ -1,7 +1,7 @@
 """Score un gold avec un modèle enregistré dans MLflow et écrit ses alertes, avec leurs raisons, en CSV.
 
-    uv run python scripts/predict.py                       # dernière version, split test du gold par défaut
-    uv run python scripts/predict.py --split all --model-uri models:/indusense-panne-24h/3
+    uv run python scripts/run_maintenance_predict.py                       # dernière version, split test du gold par défaut
+    uv run python scripts/run_maintenance_predict.py --split all --model-uri models:/indusense-panne-24h/3
 """
 
 import argparse
@@ -13,7 +13,7 @@ from pathlib import Path
 
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
-from indusense.ml.config import TrainingConfig  # noqa: E402
+from indusense.maintenance.config import TrainingConfig  # noqa: E402
 from indusense.settings import PROJECT_ROOT  # noqa: E402
 
 PREDICTIONS_DIR = PROJECT_ROOT / "artifacts" / "predictions"
@@ -34,9 +34,9 @@ def main(argv: list[str] | None = None) -> int:
 
     import mlflow
 
-    from indusense.ml.data import load_gold
-    from indusense.ml.predict import predict_alerts
-    from indusense.ml.tracking import load_model
+    from indusense.maintenance.data import load_gold
+    from indusense.maintenance.predict import predict_alerts
+    from indusense.maintenance.train import load_model
 
     logging.getLogger("mlflow").setLevel(logging.WARNING)  # après l'import : MLflow règle son logger à l'import
 

@@ -22,15 +22,15 @@ import pandas as pd
 from mlflow.models import infer_signature
 from sklearn.metrics import average_precision_score
 
-from indusense.ml import figures
-from indusense.ml.carbon import measure
-from indusense.ml.config import TrainingConfig
-from indusense.ml.data import Dataset, failures, load_gold, prepare
-from indusense.ml.evaluation import best_f_beta_threshold, evaluate_inspections, hour_metrics, inspection_area
-from indusense.ml.explain import by_family, contributions, explain_alerts, mean_abs_by_family, shap_explanation
-from indusense.ml.models import DEFAULTS, LABELS, fit
-from indusense.ml.tracking import git_revision, log_csv, log_figure, log_stage, use_experiment
-from indusense.ml.tuning import tune
+from indusense.maintenance import figures
+from indusense.maintenance.carbon import measure
+from indusense.maintenance.config import TrainingConfig
+from indusense.maintenance.data import Dataset, failures, load_gold, prepare
+from indusense.maintenance.evaluate import best_f_beta_threshold, evaluate_inspections, hour_metrics, inspection_area
+from indusense.maintenance.explain import by_family, contributions, explain_alerts, mean_abs_by_family, shap_explanation
+from indusense.maintenance.model import DEFAULTS, LABELS
+from indusense.maintenance.train import fit, git_revision, log_csv, log_figure, log_stage, use_experiment
+from indusense.maintenance.tune import tune
 
 SKOPS_TRUSTED_TYPES = {"logreg": ["numpy.dtype"],  # SimpleImputer
                        "random_forest": ["sklearn.tree._tree.Tree"]}

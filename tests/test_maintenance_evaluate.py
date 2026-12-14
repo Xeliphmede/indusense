@@ -1,9 +1,9 @@
-"""Évaluation par panne de `indusense.ml.evaluation`, sur de petites séries construites à la main."""
+"""Évaluation par panne de `indusense.maintenance.evaluate`, sur de petites séries construites à la main."""
 
 import numpy as np
 import pandas as pd
 
-from indusense.ml.evaluation import LEAD_MAX, LEAD_MIN, WEEK, best_f_beta_threshold, evaluate_inspections, hour_metrics
+from indusense.maintenance.evaluate import LEAD_MAX, LEAD_MIN, WEEK, best_f_beta_threshold, evaluate_inspections, hour_metrics
 
 
 def test_inspection_anticipates_failure_only_between_lead_bounds(machines):

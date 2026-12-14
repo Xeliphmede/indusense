@@ -4,10 +4,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from indusense.ml.config import TrainingConfig
-from indusense.ml.pipeline import run_training
-from indusense.ml.predict import predict_alerts
-from indusense.ml.tracking import load_model
+from indusense.maintenance.config import TrainingConfig
+from indusense.maintenance.pipeline import run_training
+from indusense.maintenance.predict import predict_alerts
+from indusense.maintenance.train import load_model
 
 
 @pytest.fixture(scope="module")

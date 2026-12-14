@@ -1,4 +1,7 @@
-# Model card — Régression logistique, panne entre 12 h et 36 h (modèle retenu)
+# Model card — Régression logistique, panne entre 12 h et 36 h (ancien modèle retenu)
+
+> **Remplacé le 14/12/2026** par [XGBoost, panne dans les 24 h](xgboost_24h.md) : voir la
+> [synthèse](../synthese_modele_metrique.md). Cette fiche décrit la décision du 08/12.
 
 Fiche du modèle retenu dans `machine-learning.ipynb` (sections 7 et 8), selon le cadre *Model Cards for Model
 Reporting* (Mitchell et al., 2019). Données : [`datasheet.md`](../datasheet.md). Modèle comparé :

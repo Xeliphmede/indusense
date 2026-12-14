@@ -76,7 +76,8 @@ n'en garde rien (pseudonymisation dès le bronze dans le pipeline du projet, voi
 
 ## 4. Prétraitements faits avant l'entraînement
 
-Dans `machine-learning.ipynb`, sur le gold tel que publié :
+Dans `machine-learning.ipynb` et le pipeline `scripts/train.py` (qui rejoue la cible 1-24 h retenue), sur le
+gold tel que publié :
 
 1. **Cible reconstruite sans fuite** ([ADR-005](adr/005-fenetre-cible-apres-heure-mesuree.md)). Le label fourni
    compte l'incident de la fenêtre courante, que `incident_count_1h` contient déjà : dès que la fenêtre contient un

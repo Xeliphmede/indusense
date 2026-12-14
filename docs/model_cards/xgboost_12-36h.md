@@ -2,7 +2,10 @@
 
 Fiche du modèle XGBoost comparé au modèle retenu dans `machine-learning.ipynb` (sections 5, 7 et 8), selon le
 cadre *Model Cards for Model Reporting* (Mitchell et al., 2019). Données : [`datasheet.md`](../datasheet.md).
-Modèle retenu : [régression logistique](logistic_regression_12-36h.md).
+Modèle retenu le 08/12 : [régression logistique](logistic_regression_12-36h.md).
+
+> **Modèle retenu depuis le 14/12/2026** : [XGBoost, panne dans les 24 h](xgboost_24h.md). Cette fiche décrit
+> XGBoost sur la cible 12-36 h, qui reste non retenu.
 
 ## 1. Détails du modèle
 

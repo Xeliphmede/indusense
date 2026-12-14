@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from indusense.ml.evaluation import LEAD_MAX, LEAD_MIN, WEEK, evaluate_inspections
+from indusense.ml.evaluation import LEAD_MAX, LEAD_MIN, WEEK, best_f_beta_threshold, evaluate_inspections, hour_metrics
 
 
 def test_inspection_anticipates_failure_only_between_lead_bounds(machines):
@@ -25,3 +25,29 @@ def test_cooldown_counts_one_inspection_for_consecutive_alerts(machines):
     result = evaluate_inspections(df, pd.Series(True, index=df.index), proba, threshold=0.5)
     assert result["inspections / machine / semaine"] * len(df) / WEEK == 1
     assert result["Recall par panne"] == 1
+
+
+def test_inspection_window_follows_the_target_horizon(machines):
+    df = machines({"A": [60]})
+    mask = pd.Series(True, index=df.index)
+    for alert_at, anticipated in [(60 - 24, True), (60 - 1, True), (60, False), (60 - 25, False)]:
+        proba = np.zeros(len(df))
+        proba[alert_at] = 1
+        result = evaluate_inspections(df, mask, proba, threshold=0.5, lead_min=1, lead_max=24)
+        assert result["Recall par panne"] == anticipated, alert_at
+
+
+def test_best_f_beta_threshold_favours_recall():
+    y = pd.Series([0, 0, 0, 0, 1, 1, 0, 1])
+    proba = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])
+    # seuil 0,5 : Recall 1, Precision 3/4 ; seuil 0,8 : Precision 1 mais Recall 1/3
+    assert best_f_beta_threshold(y, proba, beta=2)["threshold"] == 0.5
+    assert best_f_beta_threshold(y, proba, beta=2)["recall"] == 1
+
+
+def test_hour_metrics_at_threshold():
+    y = pd.Series([0, 0, 1, 1])
+    metrics = hour_metrics(y, np.array([0.2, 0.6, 0.4, 0.9]), threshold=0.5, beta=1)
+    assert (metrics["tp"], metrics["fp"], metrics["fn"], metrics["tn"]) == (1, 1, 1, 1)
+    assert metrics["precision"] == metrics["recall"] == metrics["f_beta"] == 0.5
+    assert metrics["roc_auc"] == 0.75

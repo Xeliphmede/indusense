@@ -3,6 +3,8 @@
 Reprend à l'identique les étapes de `machine-learning.ipynb` : cible sans fuite (1.3), split temporel (1.4).
 """
 
+from dataclasses import dataclass
+
 import pandas as pd
 
 GOLD_URL = "hf://datasets/dacodemaniak/indusense/gold_dataset_20260622-080603.parquet"
@@ -55,3 +57,30 @@ def time_series_folds(df: pd.DataFrame, mask: pd.Series, n_folds: int,
     return [(mask & (time < start - pd.Timedelta(hours=gap)), mask & (time >= start) & (time < end))
             for start, end in zip(edges[1:-1], edges[2:])]
 
+
+@dataclass
+class Dataset:
+    """Gold prêt pour l'apprentissage : features, cible « panne entre t+1 h et t+`horizon` h » et masques
+    train / validation / test (lignes à cible connue)."""
+    df: pd.DataFrame
+    features: list[str]
+    target: pd.Series
+    masks: dict[str, pd.Series]
+    horizon: int
+
+    def rows(self, rows: str | pd.Series) -> pd.Series:
+        return self.masks[rows] if isinstance(rows, str) else rows
+
+    def X(self, rows: str | pd.Series) -> pd.DataFrame:
+        """Features d'un split (`"train"`, `"validation"`, `"test"`) ou d'un masque de lignes."""
+        return self.df.loc[self.rows(rows), self.features]
+
+    def y(self, rows: str | pd.Series) -> pd.Series:
+        return self.target[self.rows(rows)].astype(int)
+
+
+def prepare(df: pd.DataFrame, horizon: int) -> Dataset:
+    """Cible sans fuite « panne entre t+1 h et t+`horizon` h » et split temporel fourni (`split_set`)."""
+    target = incident_between(df, 1, horizon)
+    return Dataset(df=df, features=feature_columns(df), target=target, masks=temporal_split(df, target),
+                   horizon=horizon)

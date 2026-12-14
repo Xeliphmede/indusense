@@ -8,7 +8,7 @@ from indusense.bronze.loader import bronze_record
 
 
 def test_fingerprint_is_the_sha256_of_the_json_array():
-    expected = hashlib.sha256('["MACH-01","46.348",null]'.encode()).hexdigest()
+    expected = hashlib.sha256(b'["MACH-01","46.348",null]').hexdigest()
     assert row_fingerprint(["MACH-01", "46.348", None]) == expected
 
 

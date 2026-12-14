@@ -40,7 +40,7 @@ def cards(argv: list[str]) -> int:
             continue
         try:
             print(write_card(path))
-        except Exception as error:  # un fichier illisible ne bloque pas les suivants
+        except Exception as error:  # noqa: BLE001 — un fichier illisible ne bloque pas les suivants
             print(f"indusense: {path} : {error}", file=sys.stderr)
             status = 1
     return status

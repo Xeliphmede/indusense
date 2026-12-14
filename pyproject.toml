@@ -31,6 +31,7 @@ build-backend = "uv_build"
 dev = [
     "ipykernel>=7.4.0",
     "pytest>=9.2.0",
+    "ruff>=0.17.7",
 ]
 # Maintenance prédictive (src/indusense/maintenance, scripts/run_maintenance_*.py) : uv sync --group ml
 ml = [
@@ -48,3 +49,11 @@ default-groups = ["dev", "ml"]
 
 [tool.pytest.ini_options]
 markers = ["integration: nécessite PostgreSQL (docker compose up -d db)"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# règles par défaut de ruff, sauf : I001 (imports regroupés à la main, style compact du projet) ; ISC004 (un long
+# message se coupe en chaînes juxtaposées, y compris dans une liste ou un dict)
+ignore = ["ISC004", "I001"]

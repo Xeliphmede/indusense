@@ -120,10 +120,10 @@ def test_cast_error_cancels_silver_but_keeps_bronze(engine, pipeline):
     assert statuses.pop("machine.json") == "FAILED" and set(statuses.values()) == {"ROLLED_BACK"}
     assert len(result.cast_errors) == 15
     assert result.cast_errors[0].column == "model" and "longer than VARCHAR(4)" in result.cast_errors[0].reason
-    for table in EXPECTED_ROWS:  # rien en silver pour ce batch, le bronze est là
+    for table, expected in EXPECTED_ROWS.items():  # rien en silver pour ce batch, le bronze est là
         assert scalar(engine, f"SELECT count(*) FROM silver.{table} WHERE _batch_id = :b", b=result.batch_id) == 0
         assert scalar(engine, f"SELECT count(*) FROM bronze.{table} WHERE _batch_id = :b",
-                      b=result.batch_id) == EXPECTED_ROWS[table]
+                      b=result.batch_id) == expected
     assert scalar(engine, "SELECT count(*) FROM silver.machine") == before
     assert scalar(engine, "SELECT cast_errors FROM silver._cast_run WHERE batch_id = :b AND contract = 'machine.json'",
                   b=result.batch_id) == 15
@@ -159,7 +159,7 @@ def test_every_silver_value_is_checked_against_bronze(pipeline):
 
 def test_value_lost_after_cast_cancels_silver(engine, pipeline, monkeypatch):
     """Filet de sécurité : si le cast laissait passer une valeur altérée, la relecture la détecte avant commit."""
-    import indusense.silver.loader as loader
+    from indusense.silver import loader
 
     real = loader.cast_column
 
@@ -293,7 +293,7 @@ def test_gold_features_never_use_the_future_on_real_data(engine, pipeline):
             {"b": pipeline.batch_id})]
     rows = [{c: v for c, v in row.items() if c != "_cast_at"} for row in rows]
     full = gold_records(rows, incidents)
-    cut = sorted(at for _, at, _ in incidents if at.month == 5)[0] - timedelta(minutes=1)
+    cut = min(at for _, at, _ in incidents if at.month == 5) - timedelta(minutes=1)
     past = gold_records([r for r in rows if r["timestamp"] <= cut], [i for i in incidents if i[1] <= cut],
                         scalers=full.scalers)
     reference = {r["_silver_id"]: r for r in full.records}

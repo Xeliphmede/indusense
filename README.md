@@ -54,6 +54,9 @@ uv run python scripts/run_maintenance_pipeline.py --quick --no-carbon           
 uv run python scripts/run_maintenance_predict.py                                  # alertes du modèle de models/ sur le split test
 ```
 
+Raccourcis : `make pipeline`, `make tune` (`TRIALS=40`), `make predict`, `make mlflow`, avec `HORIZON=24` par
+défaut ; `make help` les liste.
+
 `scripts/run_maintenance_pipeline.py` lit le gold publié sur Hugging Face (ou `--gold <parquet>`), puis :
 
 1. entraîne XGBoost et ses deux baselines (régression logistique, Random Forest) sur la cible « panne dans les
@@ -112,6 +115,10 @@ de base aux contrats bronze. Les rapports d'exécution sont dans `artifacts/inge
 | `explicabilite-shap.ipynb` | Historique : SHAP sur la régression logistique 12-36 h, modèle abandonné |
 | `02_optimisation_explicabilite.ipynb` | B7 : Optuna avec élagage, étude lourde contre frugale, SHAP et types d'alerte, cartographie vers `src/`, arbitrage et recommandation |
 
+Les notebooks de modélisation importent leurs calculs de `src/indusense/maintenance/` et ne gardent que
+l'orchestration, les figures et le commentaire. Leurs tableaux vont dans `reports/tuning/` (comparatif des trois
+méthodes) et `reports/carbon/` (`emissions.csv`).
+
 Les notebooks sont versionnés avec leurs sorties : réexécuter avant de committer.
 
 Le skill Claude Code `carte-identite` (`.claude/skills/`) produit et résume une carte d'identité :
@@ -122,7 +129,12 @@ Le skill Claude Code `carte-identite` (`.claude/skills/`) produit et résume une
 ```shell
 uv run pytest                         # tout, dont l'intégration PostgreSQL (bases de test créées puis supprimées)
 uv run pytest -m "not integration"    # sans base de données
+make check                            # ruff puis pytest, comme la CI
 ```
+
+La CI GitHub Actions (`.github/workflows/ci.yml`) lance `ruff` et `pytest` à chaque push sur `main` et sur chaque pull
+request ; sans PostgreSQL, les tests d'intégration y sont ignorés. Le pipeline de maintenance y est testé de bout en
+bout sur un petit gold synthétique.
 
 ## Structure
 
@@ -141,6 +153,8 @@ scripts/                run_maintenance_pipeline.py (chaîne complète), run_mai
 migrations/             migrations Alembic des schémas bronze, silver et gold
 docs/                   documentation des couches, ADR, supports de cours
 tests/                  tests pytest
+Makefile                raccourcis : install, lint, test, check, pipeline, tune, predict, mlflow
+.github/workflows/      CI : ruff et pytest
 *.ipynb                 notebooks
 artifacts/              cartes et rapports d'ingestion générés (non versionnés)
 models/, reports/       modèle de maintenance, rapports, figures et prédictions (non versionnés)
@@ -162,7 +176,7 @@ mlflow.db, mlruns/      suivi MLflow : runs et modèles enregistrés (non versio
 | `codecarbon` (ml) | Énergie et CO₂ de l'entraînement |
 | `mlflow` (ml) | Suivi des runs et registre des modèles |
 | `matplotlib` (ml) | Graphiques |
-| `pytest`, `ipykernel` (dev) | Tests, notebooks |
+| `pytest`, `ruff`, `ipykernel` (dev) | Tests, lint, notebooks |
 
 (ml) : groupe de dépendances `ml`, (dev) : groupe `dev`, tous deux installés par `uv sync`.
 

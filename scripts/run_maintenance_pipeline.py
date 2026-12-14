@@ -24,7 +24,7 @@ import sys
 
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
-from indusense import config  # noqa: E402
+from indusense import config
 
 KINDS = ["logreg", "random_forest", "xgboost"]
 BETA = 2.0  # seuil au F-beta maximal : le Recall compte β fois plus que la Precision

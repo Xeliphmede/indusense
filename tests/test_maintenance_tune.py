@@ -5,8 +5,8 @@ import optuna
 import pandas as pd
 import pytest
 
-from indusense.maintenance.data import Dataset
-from indusense.maintenance.tune import PruningCallback, cv_scores, suggest
+from indusense.maintenance.data import Dataset, time_series_folds
+from indusense.maintenance.tune import PruningCallback, cv_scores, fold_table, suggest
 
 
 @pytest.mark.parametrize("space", ["large", "narrow"])
@@ -50,3 +50,21 @@ def test_pruned_xgboost_trial_stops_during_training():
     with pytest.raises(optuna.TrialPruned):
         cv_scores("xgboost", data, [(first, ~first)], trial=trial)
     assert list(trial.storage.get_trial(trial._trial_id).intermediate_values) == [0]  # arrêté à la 1re itération
+
+
+def test_base_space_keeps_the_five_starting_settings():
+    trial = optuna.create_study(sampler=optuna.samplers.RandomSampler(seed=0)).ask()
+    assert set(suggest("xgboost", trial, "base")) == {"learning_rate", "max_depth", "min_child_weight", "subsample",
+                                                      "colsample_bytree"}
+
+
+def test_fold_table_describes_each_fold(machines):
+    df = machines({"A": [100, 250, 400], "B": [150, 350]}, hours=500)
+    df["window_start"] = pd.Timestamp("2026-01-01") + pd.to_timedelta(df["window_start"], unit="h")
+    mask = pd.Series(True, index=df.index)
+    data = Dataset(df=df, features=[], target=pd.Series(0.0, index=df.index), masks={"train": mask}, horizon=24)
+    folds = time_series_folds(df, mask, n_folds=3, gap=24)
+    table = fold_table(data, folds)
+    assert list(table.index) == ["pli 1", "pli 2", "pli 3"]
+    assert table["lignes d'entraînement"].is_monotonic_increasing
+    assert table["pannes en validation"].sum() == sum(int(df.loc[valid, "incident_count_1h"].sum()) for _, valid in folds)

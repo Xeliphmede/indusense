@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from indusense.maintenance.data import feature_columns, incident_between, time_series_folds
+from indusense.maintenance.data import SENSORS, enriched_features, feature_columns, incident_between, time_series_folds
 from indusense.maintenance.evaluate import LEAD_MAX
 
 
@@ -39,3 +39,19 @@ def test_time_series_folds_train_before_validation_with_gap(machines):
             assert train.sum() > folds[k - 1][0].sum()  # la fenêtre d'entraînement s'agrandit
             assert time[val].min() > time[folds[k - 1][1]].max()  # validations successives, sans recouvrement
     assert time[folds[-1][1]].max() == time.max()  # le dernier pli va jusqu'au bout de la période
+
+
+def test_enriched_features_only_look_at_the_past():
+    rng = np.random.default_rng(0)
+    hours = 400
+    df = pd.DataFrame({"machine_id_std": "A", "incident_count_1h": (rng.random(hours) < 0.02).astype(float)})
+    for sensor in SENSORS:
+        df[f"{sensor}_mean_1h"] = rng.normal(0, 1, hours)
+        df[f"{sensor}_mean_24h"] = df[f"{sensor}_mean_1h"].rolling(24, min_periods=1).mean()
+        df[f"{sensor}_std_24h"] = df[f"{sensor}_mean_1h"].rolling(24, min_periods=2).std()
+    features = enriched_features(df)
+    assert features.shape == (hours, 4 * len(SENSORS) + 1)
+    assert not np.isinf(features.to_numpy()).any()
+    changed = df.copy()
+    changed.iloc[300:, 1:] += 100  # le futur change, le passé non
+    pd.testing.assert_frame_equal(enriched_features(changed).iloc[:300], features.iloc[:300])

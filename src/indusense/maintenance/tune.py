@@ -16,7 +16,7 @@ import pandas as pd
 from sklearn.metrics import average_precision_score
 from xgboost.callback import TrainingCallback
 
-from indusense.maintenance.data import Dataset, time_series_folds
+from indusense.maintenance.data import Dataset, failures, time_series_folds
 from indusense.maintenance.model import MAX_ROUNDS, scale_pos_weight
 from indusense.maintenance.train import fit
 
@@ -46,7 +46,8 @@ class TuningResult:
 
 def suggest(kind: str, trial: optuna.Trial, space: str = "large", spw: float = 1.0) -> dict:
     """Réglages d'un essai. Pour XGBoost, espace `large` (exploration) ou `narrow` (resserré autour des réglages de
-    départ) ; `scale_pos_weight` est cherché autour de `spw`, le ratio négatifs / positifs du train."""
+    départ), où `scale_pos_weight` est cherché autour de `spw`, le ratio négatifs / positifs du train ; ou `base`, les
+    cinq réglages de départ seulement (comparatif grille / hasard / Optuna des notebooks `tuning-*`)."""
     if kind == "logreg":
         return {"C": trial.suggest_float("C", 1e-4, 1e2, log=True),
                 "l1_ratio": trial.suggest_categorical("l1_ratio", [0, 1])}
@@ -54,6 +55,12 @@ def suggest(kind: str, trial: optuna.Trial, space: str = "large", spw: float = 1
         return {"min_samples_leaf": trial.suggest_int("min_samples_leaf", 2, 200),
                 "max_features": trial.suggest_float("max_features", 0.05, 0.4),
                 "max_depth": trial.suggest_categorical("max_depth", [None, 8, 16, 32])}
+    if space == "base":
+        return {"learning_rate": trial.suggest_float("learning_rate", 0.01, 0.3, log=True),
+                "max_depth": trial.suggest_int("max_depth", 2, 10),
+                "min_child_weight": trial.suggest_float("min_child_weight", 1, 300, log=True),
+                "subsample": trial.suggest_float("subsample", 0.5, 1.0),
+                "colsample_bytree": trial.suggest_float("colsample_bytree", 0.3, 1.0)}
     if space == "large":
         params = {"n_estimators": trial.suggest_int("n_estimators", 200, MAX_ROUNDS, step=100),
                   "max_depth": trial.suggest_int("max_depth", 2, 10),
@@ -74,7 +81,7 @@ def suggest(kind: str, trial: optuna.Trial, space: str = "large", spw: float = 1
                   "reg_alpha": trial.suggest_float("reg_alpha", 1e-3, 1, log=True)}
         factor = trial.suggest_float("scale_pos_weight_factor", 0.5, 1.5, log=True)
     else:
-        raise ValueError(f"Espace inconnu {space!r} : large ou narrow")
+        raise ValueError(f"Espace inconnu {space!r} : base, large ou narrow")
     return params | {"scale_pos_weight": factor * spw}
 
 
@@ -114,6 +121,19 @@ def cv_scores(kind: str, data: Dataset, folds: list[tuple[pd.Series, pd.Series]]
 def temporal_folds(data: Dataset, n_folds: int = 3) -> list[tuple[pd.Series, pd.Series]]:
     """Plis temporels du train, séparés par un écart égal à l'horizon de la cible (pas de fuite d'un pli à l'autre)."""
     return time_series_folds(data.df, data.masks["train"], n_folds=n_folds, gap=data.horizon)
+
+
+def fold_table(data: Dataset, folds: list[tuple[pd.Series, pd.Series]]) -> pd.DataFrame:
+    """Une ligne par pli : périodes d'entraînement et de validation, lignes d'entraînement, pannes en validation."""
+    def period(rows: pd.Series) -> str:
+        time = data.df.loc[rows, "window_start"]
+        return f"{time.min():%d/%m/%Y} → {time.max():%d/%m/%Y}"
+
+    return pd.DataFrame({"entraînement": [period(train) for train, _ in folds],
+                         "validation": [period(valid) for _, valid in folds],
+                         "lignes d'entraînement": [int(train.sum()) for train, _ in folds],
+                         "pannes en validation": [int(failures(data.df)[valid].sum()) for _, valid in folds]},
+                        index=[f"pli {k}" for k in range(1, len(folds) + 1)])
 
 
 def objective(kind: str, data: Dataset, folds: list[tuple[pd.Series, pd.Series]], space: str = "large",

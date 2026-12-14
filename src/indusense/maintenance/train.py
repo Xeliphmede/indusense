@@ -93,19 +93,30 @@ def git_revision() -> str:
     return commit + ("-dirty" if dirty else "")
 
 
+def registered_version(name: str, fingerprint: str) -> str | None:
+    """Version du modèle `name` déjà enregistrée avec cette empreinte, s'il y en a une."""
+    for version in mlflow.MlflowClient().search_model_versions(f"name='{name}'"):
+        if version.tags.get("fingerprint") == fingerprint:
+            return version.version
+    return None
+
+
 def log_run(experiment_id: str, run_name: str, params: dict, metrics: dict, tags: dict,
             artifact_dirs: dict[str, Path], model, kind: str, metadata: dict, X_example: pd.DataFrame, scores,
-            registered_name: str, data: pd.DataFrame | None = None):
+            registered_name: str, data: pd.DataFrame | None = None, fingerprint: str | None = None):
     """Un run MLflow complet : réglages, métriques, tags, contenu de chaque dossier de `artifact_dirs` (nom du
     dossier d'artefacts → dossier local), jeu de données, puis le modèle (flavor natif, signature, exemple d'entrée,
-    métadonnées), enregistré dans le registre sous `registered_name`. Renvoie l'id du run et le `ModelInfo`."""
+    métadonnées). Le modèle est enregistré dans le registre sous `registered_name`, sauf si une version porte déjà
+    la même `fingerprint` (empreinte du fichier du modèle) : un réentraînement identique ne crée pas de version.
+    Renvoie l'id du run, la version du registre et un booléen vrai si elle vient d'être créée."""
     X_example = X_example.astype("float64")  # entiers en float : une valeur manquante reste admise
     if kind == "xgboost":
         flavor, options = mlflow.xgboost, {}
     else:
         flavor, options = mlflow.sklearn, {"skops_trusted_types": SKOPS_TRUSTED_TYPES[kind]}
+    existing = registered_version(registered_name, fingerprint) if fingerprint else None
     with mlflow.start_run(experiment_id=experiment_id, run_name=run_name) as run:
-        mlflow.set_tags(tags | {"git_revision": git_revision()})
+        mlflow.set_tags(tags | {"git_revision": git_revision()} | ({"fingerprint": fingerprint} if fingerprint else {}))
         mlflow.log_params(params)
         mlflow.log_metrics({k: float(v) for k, v in metrics.items() if v is not None and pd.notna(v)})
         for name, folder in artifact_dirs.items():
@@ -114,10 +125,17 @@ def log_run(experiment_id: str, run_name: str, params: dict, metrics: dict, tags
             with warnings.catch_warnings():  # schéma descriptif : l'avertissement sur les entiers vise la signature
                 warnings.simplefilter("ignore", UserWarning)
                 mlflow.log_input(mlflow.data.from_pandas(data, name="gold"), context="training")
-        info = flavor.log_model(model, name="model", registered_model_name=registered_name,
+        info = flavor.log_model(model, name="model", registered_model_name=None if existing else registered_name,
                                 signature=infer_signature(X_example, scores), input_example=X_example.head(5),
                                 metadata=metadata, **options)
-    return run.info.run_id, info
+        if existing:
+            mlflow.set_tag("registered_version", existing)
+    if existing:
+        return run.info.run_id, existing, False
+    version = str(info.registered_model_version)
+    if fingerprint:
+        mlflow.MlflowClient().set_model_version_tag(registered_name, version, "fingerprint", fingerprint)
+    return run.info.run_id, version, True
 
 
 def load_model(model_uri: str):

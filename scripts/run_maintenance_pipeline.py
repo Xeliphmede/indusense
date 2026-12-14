@@ -9,12 +9,13 @@ sauvegarde. Orchestration seule : les calculs sont dans `indusense.maintenance`.
 Produit, en écrasant l'exécution précédente (idempotent) :
 - `models/maintenance_<modèle>_<h>h.*` : modèle retenu et ses métadonnées (seuil, features, horizon, réglages) ;
 - `reports/maintenance/<h>h/` : baseline.csv, arbitrage.csv, stages.csv, emissions.csv, tuning_trials.csv,
-  top_features.csv, family_effect.csv, alert_reasons.csv, metrics.json ;
+  top_features.csv, family_effect.csv, alert_types.csv, alert_reasons.csv, metrics.json ;
 - `reports/figures/maintenance/<h>h/` : courbes PR, confusion, Optuna, SHAP ;
 - sauf `--no-mlflow` : un run MLflow avec ces fichiers, le modèle enregistré `indusense-panne-<h>h`.
 """
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -160,30 +161,48 @@ def main(argv: list[str] | None = None) -> int:
         save_figure(explain.family_figure(effect), "shap_family_effect.png")
         for feature in top.index[:3]:
             save_figure(explain.dependence_figure(explanation, feature), f"shap_dependence_{feature}.png")
-        sample_scores = pd.Series(p_val, index=data.X("validation").index)[X_sample.index]
-        row = int(np.argmax(sample_scores.to_numpy()))
-        save_figure(explain.waterfall_figure(explanation, row, f"Alerte la plus forte de l'échantillon "
-                                                               f"(score {sample_scores.iloc[row]:.3f})"),
-                    "shap_waterfall.png")
 
-        X_test = data.X("test")
-        alerts = X_test.index[p_test >= threshold]
-        families = explain.by_family(explain.contributions(explain.shap_explanation(model, X_test.loc[alerts],
-                                                                                    background), alerts))
-        reasons = explain.explain_alerts(pd.Series(p_test, index=X_test.index)[alerts], families, threshold)
-        data.df.loc[reasons.index, ["machine_id_std", "window_start"]].join(reasons).assign(
-            panne_dans_horizon=data.y("test")[reasons.index]).to_csv(reports / "alert_reasons.csv", index=False)
+        # Alertes : type (rechute, capteur, contexte) et fiabilité de chaque type, mesurée sur la validation
+        val_scores = pd.Series(p_val, index=data.X("validation").index)
+        test_scores = pd.Series(p_test, index=data.X("test").index)
+        val_alerts = explain.alert_explanations(model, data.X("validation"), val_scores, threshold, background)
+        test_alerts = explain.alert_explanations(model, data.X("test"), test_scores, threshold, background)
+        precision = {split: evaluate.alert_precision(alerts["type"], data.y(split))
+                     for split, alerts in [("validation", val_alerts), ("test", test_alerts)]}
+        types = pd.concat(precision, axis=1)
+        types.columns = [f"{column} {split}" for split, column in types.columns]
+        types.to_csv(reports / "alert_types.csv", index_label="type")
+        for prefix, split in [("val", "validation"), ("test", "test")]:
+            metrics |= {f"{prefix}_alert_precision_{t}": v for t, v in precision[split]["precision"].items()}
+        alert_precision = precision["validation"]["precision"].round(4).to_dict()
+        test_alerts.insert(2, "fiabilité", test_alerts["type"].map(alert_precision).round(3))
+        data.df.loc[test_alerts.index, ["machine_id_std", "window_start"]].join(test_alerts).assign(
+            panne_dans_horizon=data.y("test")[test_alerts.index]).to_csv(reports / "alert_reasons.csv", index=False)
+
+        # Une alerte juste de chaque type, expliquée pas à pas
+        sample_scores = val_scores[X_sample.index]
+        sample_types = explain.by_family(contrib).apply(explain.alert_type, axis=1)
+        caught = (sample_scores >= threshold) & (data.y("validation")[X_sample.index] == 1)
+        for alert_kind in ("rechute", "capteur"):
+            candidates = sample_scores[caught & (sample_types == alert_kind)]
+            if len(candidates):
+                case = candidates.idxmax()
+                save_figure(explain.waterfall_figure(explanation, X_sample.index.get_loc(case),
+                                                     f"Alerte « {alert_kind} » suivie d'une panne "
+                                                     f"(score {candidates[case]:.3f})"),
+                            f"shap_waterfall_{alert_kind}.png")
 
     # 6. Sauvegarde
     metadata = {"threshold": threshold, "features": data.features, "horizon": h, "kind": kind, "params": params,
-                "beta": BETA, "tuned": retained != kind}
+                "beta": BETA, "tuned": retained != kind, "alert_precision": alert_precision}
     with step("save") as stages["save"]:
         saved = save_model(model, kind, metadata, model_path(kind, h))
+    fingerprint = hashlib.sha256(saved[0].read_bytes()).hexdigest()  # même modèle → même empreinte
     stage_table(stages, perf).to_csv(reports / "stages.csv")
     (reports / "metrics.json").write_text(json.dumps(metrics, indent=2, default=float))
 
     # 7. Suivi MLflow
-    run_id = version = None
+    run_id = version = new_version = None
     if not args.no_mlflow:
         from indusense.maintenance.train import log_run, use_experiment
 
@@ -193,18 +212,18 @@ def main(argv: list[str] | None = None) -> int:
         run_params = {"horizon": h, "model": kind, "gold": args.gold, "tune": args.tune, "n_trials": args.n_trials,
                       "n_folds": args.folds, "space": args.space, "pruner": args.pruner, "seed": seed,
                       "n_features": len(data.features)} | {f"model_{k}": v for k, v in params.items()}
-        run_id, info = log_run(
+        run_id, version, new_version = log_run(
             use_experiment(args.tracking_uri), f"{kind}-{h}h", run_params, metrics | totals,
             {"model": LABELS[kind], "settings": "optimisés" if retained != kind else "départ"},
             {"reports": reports, "figures": figures}, model, kind, metadata, data.X("validation"), p_val,
-            f"indusense-panne-{h}h", data=data.df)
-        version = info.registered_model_version
+            f"indusense-panne-{h}h", data=data.df, fingerprint=fingerprint)
 
-    summary(args, metrics, scores, stages, retained, threshold, saved, reports, run_id, version)
+    summary(args, metrics, scores, types, stages, retained, threshold, saved, reports, run_id, version, new_version)
     return 0
 
 
-def summary(args, metrics, scores, stages, retained, threshold, saved, reports, run_id, version) -> None:
+def summary(args, metrics, scores, types, stages, retained, threshold, saved, reports, run_id, version,
+            new_version) -> None:
     m = metrics
     print(f"Baseline (validation) :\n{scores.round(3).to_string()}")
     print(f"Retenu : {retained}, seuil (F{BETA:g} max en validation) {threshold:.3f}")
@@ -216,6 +235,7 @@ def summary(args, metrics, scores, stages, retained, threshold, saved, reports, 
               f"({m[f'{prefix}_missed_failures']:.0f} ratées sur {m[f'{prefix}_failures']:.0f}, "
               f"{m[f'{prefix}_inspections_per_machine_week']:.1f} inspections / semaine, "
               f"calendrier {m[f'{prefix}_calendar_recall_same_budget']:.1%})")
+    print(f"Types d'alerte (precision : part suivie d'une panne dans l'horizon) :\n{types.round(3).to_string()}")
     print("Étapes :")
     for name, s in stages.items():
         carbon = f"  {s['energy_kwh'] * 1000:.3f} Wh  {s['co2_g']:.4f} gCO₂eq" if "co2_g" in s else ""
@@ -223,7 +243,8 @@ def summary(args, metrics, scores, stages, retained, threshold, saved, reports, 
     print(f"Modèle : {saved[0]}")
     print(f"Rapports : {reports}")
     if run_id:
-        print(f"Run MLflow : {run_id}, modèle enregistré indusense-panne-{args.horizon}h version {version}")
+        status = "nouvelle version" if new_version else "modèle inchangé, version existante"
+        print(f"Run MLflow : {run_id} ; registre indusense-panne-{args.horizon}h : {status} {version}")
 
 
 if __name__ == "__main__":

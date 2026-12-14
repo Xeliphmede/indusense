@@ -3,7 +3,8 @@
 import pandas as pd
 import pytest
 
-from indusense.maintenance.explain import by_family, concentration, feature_family, reasons, top_features
+from indusense.maintenance.explain import (alert_type, by_family, concentration, explain_alerts, feature_family,
+                                          feature_reasons, reasons, top_features)
 
 
 @pytest.mark.parametrize("feature, family", [
@@ -47,8 +48,36 @@ def test_top_features_rank_by_mean_impact_and_give_direction():
     top = top_features(contrib, X, n=2)
     assert list(top.index) == ["temp_mean_1h", "voltage_mean_1h"]
     assert top["impact moyen"].tolist() == pytest.approx([1.5, 0.4])
-    assert top["valeur haute"].tolist() == ["pousse vers la panne", "éloigne de la panne"]
+    assert top["effet d'une hausse"].tolist() == ["augmente le risque", "diminue le risque"]
     assert top["part de l'impact"].sum() == pytest.approx(1.9 / 1.91)
+
+
+def test_direction_ignores_missing_values_and_reports_them_apart():
+    """Gravité du dernier incident : absente sans incident (contribution négative), et parmi les heures avec
+    incident, une gravité haute fait baisser le score."""
+    X = pd.DataFrame({"incident_max_severity_prev_24h": [None, None, 2.0, 3.0, 4.0, 5.0]})
+    contrib = pd.DataFrame({"incident_max_severity_prev_24h": [-0.3, -0.3, 1.6, 1.0, -0.5, -0.4]})
+    row = top_features(contrib, X, n=1).iloc[0]
+    assert row["effet d'une hausse"] == "diminue le risque"
+    assert row["part absente"] == pytest.approx(1 / 3)
+    assert row["contribution si absente"] == pytest.approx(-0.3)
+
+
+def test_alert_type_and_readable_reasons():
+    contrib = pd.DataFrame({"incident_count_prev_24h": [2.1, 0.1], "pressure_mean_1h": [0.4, 0.6],
+                            "temp_mean_24h": [-0.2, 0.3], "days_since_last_maintenance": [-0.1, 0.0]},
+                           index=["a", "b"])
+    X = pd.DataFrame({"incident_count_prev_24h": [2.0, 0.0], "pressure_mean_1h": [183.28, None],
+                      "temp_mean_24h": [52.3, 49.0], "days_since_last_maintenance": [0.08, 3.0]}, index=["a", "b"])
+    assert alert_type(by_family(contrib).loc["a"]) == "rechute"
+    assert alert_type(by_family(contrib).loc["b"]) == "capteur"
+    assert feature_reasons(contrib.loc["a"], X.loc["a"], n=2) == "incident_count_prev_24h = 2 ; pressure_mean_1h = 183.3"
+    assert feature_reasons(contrib.loc["b"], X.loc["b"], n=1) == "pressure_mean_1h = absente"
+
+    alerts = explain_alerts(pd.Series([0.9, 0.2], index=["a", "b"]), contrib, X, threshold=0.5)
+    assert list(alerts.index) == ["a"]
+    assert alerts.loc["a", "type"] == "rechute"
+    assert alerts.loc["a", "familles"] == "incidents passés, pression"
 
 
 def test_concentration_counts_features_needed_for_80_percent():

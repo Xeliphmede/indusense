@@ -5,7 +5,7 @@ import pandas as pd
 
 import pytest
 
-from indusense.maintenance.evaluate import arbitrage_table, cost_per_point, LEAD_MAX, LEAD_MIN, WEEK, best_f_beta_threshold, evaluate_inspections, hour_metrics
+from indusense.maintenance.evaluate import alert_precision, arbitrage_table, cost_per_point, LEAD_MAX, LEAD_MIN, WEEK, best_f_beta_threshold, evaluate_inspections, hour_metrics
 
 
 def test_inspection_anticipates_failure_only_between_lead_bounds(machines):
@@ -68,3 +68,13 @@ def test_arbitrage_table_marks_the_retained_model():
     assert table["modèle"].tolist() == ["régression logistique", "XGBoost", "XGBoost (optimisé)"]
     assert table["décision"].tolist() == ["écarté", "retenu", "écarté"]
     assert table["gCO₂eq"].tolist() == [0.01, 0.1, 3.0]
+
+
+def test_alert_precision_by_type():
+    types = pd.Series(["rechute", "rechute", "capteur", "capteur", "capteur", "capteur"], index=list("abcdef"))
+    y = pd.Series([1, 1, 0, 1, 0, 0, 1], index=list("abcdefg"))
+    table = alert_precision(types, y)
+    assert list(table.index) == ["rechute", "capteur"]
+    assert table["precision"].tolist() == [1.0, 0.25]
+    assert table["alertes"].tolist() == [2, 4]
+    assert table["part"].tolist() == pytest.approx([1 / 3, 2 / 3])

@@ -63,13 +63,17 @@ uv run python scripts/run_maintenance_predict.py                                
    bat celui de départ en PR-AUC de validation ;
 3. fixe le seuil au F2 maximal sur la validation, évalue sur le test (métriques par heure et Recall par panne avec
    12 h d'avance) et dresse le tableau d'arbitrage performance / CO₂ / interprétabilité ;
-4. explique le modèle avec SHAP sur un échantillon de validation (top 10, beeswarm, waterfall, dependence) et donne
-   les raisons de chaque alerte du test ;
+4. explique le modèle avec SHAP sur un échantillon de validation (top 10, beeswarm, waterfall, dependence) ; donne
+   à chaque alerte un type (**rechute** : incidents récents, **capteur**, **contexte** : maintenance, production),
+   la fiabilité de ce type mesurée en validation (part des alertes suivies d'une panne) et les features décisives
+   avec leur valeur ;
 5. sauvegarde le modèle dans `models/`, les rapports dans `reports/maintenance/<h>h/` (`baseline.csv`,
-   `arbitrage.csv`, `stages.csv`, `emissions.csv`, `top_features.csv`, `alert_reasons.csv`, `metrics.json`…) et les
+   `arbitrage.csv`, `stages.csv`, `emissions.csv`, `top_features.csv`, `alert_types.csv`, `alert_reasons.csv`,
+   `metrics.json`…) et les
    figures dans `reports/figures/maintenance/<h>h/`, en écrasant l'exécution précédente : deux exécutions donnent
    les mêmes résultats ;
-6. sauf `--no-mlflow`, enregistre tout dans un run MLflow et le modèle dans le registre (`indusense-panne-24h`).
+6. sauf `--no-mlflow`, enregistre tout dans un run MLflow et le modèle dans le registre (`indusense-panne-24h`) ;
+   un modèle identique au dernier enregistré (même empreinte SHA-256) ne crée pas de nouvelle version.
 
 `--help` liste les options. `scripts/run_maintenance_predict.py` écrit ses alertes dans `reports/predictions/` ;
 `--model-uri models:/indusense-panne-24h/latest` prend le modèle du registre MLflow au lieu de `models/`.
@@ -101,7 +105,12 @@ de base aux contrats bronze. Les rapports d'exécution sont dans `artifacts/inge
 | `bronze.ipynb` | Ingestion bronze pas à pas : profils, décisions métier, contrats, validation, chargement, contrôles |
 | `silver.ipynb` | Pipeline complet, contrôles du typage et état des lieux des anomalies |
 | `gold.ipynb` | Gold du dernier batch : découpage, classes, valeurs aberrantes, NULL, corrélations, pouvoir séparateur, anti-fuite |
-| `02_optimisation_explicabilite.ipynb` | Optimisation Optuna, coût carbone, explicabilité SHAP, cartographie vers `src/`, arbitrage et recommandation |
+| `machine-learning.ipynb` | B5 : cible sans fuite, déséquilibre, régression logistique, XGBoost, Random Forest, métriques, Recall par panne |
+| `tuning-grid-search.ipynb`, `tuning-random-search.ipynb`, `tuning-optuna.ipynb` | Trois méthodes d'optimisation des hyperparamètres, sur validation croisée temporelle |
+| `feature-importance.ipynb` | Importance interne et par permutation des trois modèles, par famille de capteurs |
+| `empreinte-carbone.ipynb` | Énergie et CO₂ de l'entraînement et de l'inférence (CodeCarbon) |
+| `explicabilite-shap.ipynb` | Historique : SHAP sur la régression logistique 12-36 h, modèle abandonné |
+| `02_optimisation_explicabilite.ipynb` | B7 : Optuna avec élagage, étude lourde contre frugale, SHAP et types d'alerte, cartographie vers `src/`, arbitrage et recommandation |
 
 Les notebooks sont versionnés avec leurs sorties : réexécuter avant de committer.
 

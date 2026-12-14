@@ -1,9 +1,9 @@
-"""Regroupement des contributions SHAP par famille de `indusense.explain`."""
+"""Regroupement des contributions SHAP par famille de `indusense.ml.explain`."""
 
 import pandas as pd
 import pytest
 
-from indusense.explain import by_family, feature_family, reasons
+from indusense.ml.explain import by_family, feature_family, reasons
 
 
 @pytest.mark.parametrize("feature, family", [

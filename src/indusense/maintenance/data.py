@@ -4,7 +4,9 @@ Reprend à l'identique les étapes de `machine-learning.ipynb` : cible sans fuit
 """
 
 from dataclasses import dataclass
+from itertools import pairwise
 
+import numpy as np
 import pandas as pd
 
 from indusense import config
@@ -56,7 +58,35 @@ def time_series_folds(df: pd.DataFrame, mask: pd.Series, n_folds: int,
     time = df["window_start"]
     edges = pd.date_range(time[mask].min(), time[mask].max() + pd.Timedelta(hours=1), periods=n_folds + 2)
     return [(mask & (time < start - pd.Timedelta(hours=gap)), mask & (time >= start) & (time < end))
-            for start, end in zip(edges[1:-1], edges[2:])]
+            for start, end in pairwise(edges[1:])]
+
+
+SENSORS = ["temp", "pressure", "voltage", "rotation"]
+WEEK = 168
+
+
+def enriched_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Features de tendance testées dans `machine-learning.ipynb` (section 7.2), non retenues : pour chaque capteur,
+    écart de la moyenne 24 h à la semaine précédente (en écarts-types), évolution sur 48 h et sur 7 jours, dispersion
+    24 h rapportée à la dispersion habituelle ; et le nombre d'incidents des 30 derniers jours. La référence s'arrête
+    24 h avant la fenêtre courante."""
+    machine = df["machine_id_std"]
+    new = {}
+    for sensor in SENSORS:
+        hourly = df[f"{sensor}_mean_1h"].groupby(machine, observed=True)
+        ref_mean = hourly.transform(lambda s: s.rolling(WEEK - 24, min_periods=72).mean().shift(24))
+        ref_std = hourly.transform(lambda s: s.rolling(WEEK - 24, min_periods=72).std().shift(24))
+        mean_24h = df[f"{sensor}_mean_24h"]
+        std_24h = df[f"{sensor}_std_24h"]
+        usual_std = std_24h.groupby(machine, observed=True).transform(
+            lambda s: s.rolling(WEEK - 24, min_periods=72).median().shift(24))
+        new[f"{sensor}_dev_7d"] = (mean_24h - ref_mean) / ref_std
+        new[f"{sensor}_trend_48h"] = mean_24h - mean_24h.groupby(machine, observed=True).shift(24)
+        new[f"{sensor}_trend_7d"] = mean_24h - mean_24h.groupby(machine, observed=True).shift(WEEK)
+        new[f"{sensor}_std_ratio_7d"] = std_24h / usual_std
+    new["incident_count_prev_30d"] = df["incident_count_1h"].fillna(0).groupby(machine, observed=True).transform(
+        lambda s: s.rolling(30 * 24, min_periods=1).sum())
+    return pd.DataFrame(new).replace([np.inf, -np.inf], np.nan)
 
 
 @dataclass

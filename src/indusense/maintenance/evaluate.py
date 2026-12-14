@@ -47,15 +47,17 @@ def hour_metrics(y_true: pd.Series, proba: np.ndarray, threshold: float, beta: f
 
 def evaluate_inspections(df: pd.DataFrame, mask: pd.Series, proba: np.ndarray, threshold: float,
                          lead_min: int = LEAD_MIN, lead_max: int = LEAD_MAX) -> dict:
-    """Applique la règle d'inspection : Recall par panne, inspections par machine et par semaine,
-    et pour chaque panne si elle a été anticipée, c'est-à-dire inspectée entre `lead_max` et `lead_min` heures
-    avant (par défaut entre 36 h et 13 h : au moins 12 h d'avance)."""
+    """Applique la règle d'inspection : une alerte déclenche une inspection, puis la machine se tait `COOLDOWN` heures.
+    Une panne est anticipée si une inspection a eu lieu entre `lead_max` et `lead_min` heures avant (par défaut entre
+    36 h et 13 h : au moins 12 h d'avance). Renvoie le nombre de pannes, les ratées, le Recall par panne, les
+    inspections par machine et par semaine, l'avance de la première inspection sur chaque panne anticipée et, panne par
+    panne, si elle a été anticipée."""
     machine = df.loc[mask, "machine_id_std"].to_numpy()
     fail = failures(df)[mask].to_numpy()
     alert = proba >= threshold
     starts = np.r_[0, np.flatnonzero(machine[1:] != machine[:-1]) + 1]
     ends = np.r_[starts[1:], len(machine)]
-    n_inspections, anticipated = 0, []
+    n_inspections, anticipated, leads = 0, [], []
     for a, b in zip(starts, ends):  # lignes contiguës d'une même machine, triées par temps
         inspected = np.zeros(b - a, bool)
         last = -COOLDOWN
@@ -64,24 +66,85 @@ def evaluate_inspections(df: pd.DataFrame, mask: pd.Series, proba: np.ndarray, t
                 inspected[i], last = True, i
         n_inspections += inspected.sum()
         for f in np.flatnonzero(fail[a:b]):
-            if f >= lead_max:  # fenêtre d'anticipation entièrement dans la période
-                anticipated.append(inspected[f - lead_max:f - lead_min + 1].any())
-    anticipated = np.array(anticipated)
-    return {"Recall par panne": anticipated.mean(),
+            if f < lead_max:  # fenêtre d'anticipation hors de la période
+                continue
+            hits = np.flatnonzero(inspected[f - lead_max:f - lead_min + 1])
+            anticipated.append(len(hits) > 0)
+            if len(hits):
+                leads.append(lead_max - hits[0] - 1)  # avance de la première inspection, en heures
+    anticipated = np.array(anticipated, dtype=bool)
+    return {"pannes": len(anticipated), "FN (cas ratés)": int((~anticipated).sum()),
+            "Recall par panne": anticipated.mean(),
             "inspections / machine / semaine": n_inspections / (len(machine) / WEEK),
+            "avance médiane (h)": np.median(leads) if leads else np.nan, "avances": leads,
             "par panne": anticipated}
+
+
+def inspection_sweep(df: pd.DataFrame, mask: pd.Series, proba: np.ndarray, quantiles: np.ndarray = SWEEP,
+                     lead_min: int = LEAD_MIN, lead_max: int = LEAD_MAX) -> tuple[np.ndarray, np.ndarray]:
+    """Balaye le seuil (une part `quantiles` des heures en alerte) : inspections par machine et par semaine de chaque
+    seuil, triées, et pour chaque seuil la matrice des pannes anticipées (une ligne par seuil, une colonne par panne)."""
+    rows = sorted((evaluate_inspections(df, mask, proba, np.quantile(proba, 1 - q), lead_min, lead_max)
+                   for q in quantiles),
+                  key=lambda r: r["inspections / machine / semaine"])
+    return (np.array([r["inspections / machine / semaine"] for r in rows]),
+            np.array([r["par panne"] for r in rows]))
+
+
+def area_under(budget: np.ndarray, recall: np.ndarray) -> float:
+    """Aire sous la courbe Recall par panne / inspections par semaine, entre 0 et 7 inspections
+    (calendrier : 0,5 ; parfait : 1)."""
+    return float(np.interp(BUDGETS, np.r_[0, budget], np.r_[0, recall]).mean())
 
 
 def inspection_area(df: pd.DataFrame, mask: pd.Series, proba: np.ndarray,
                     lead_min: int = LEAD_MIN, lead_max: int = LEAD_MAX) -> float:
-    """Aire sous la courbe Recall par panne / inspections par semaine, entre 0 et 7 inspections
-    (calendrier : 0,5 ; parfait : 1)."""
-    rows = sorted((evaluate_inspections(df, mask, proba, np.quantile(proba, 1 - q), lead_min, lead_max)
-                   for q in SWEEP),
-                  key=lambda r: r["inspections / machine / semaine"])
-    budget = [r["inspections / machine / semaine"] for r in rows]
-    recall = [r["Recall par panne"] for r in rows]
-    return np.interp(BUDGETS, np.r_[0, budget], np.r_[0, recall]).mean()
+    """Aire sous la courbe Recall par panne / inspections par semaine (voir `area_under`)."""
+    budget, hits = inspection_sweep(df, mask, proba, SWEEP, lead_min, lead_max)
+    return area_under(budget, hits.mean(axis=1))
+
+
+def bootstrap_areas(sweeps: dict[str, tuple[np.ndarray, np.ndarray]], n_boot: int = 1000,
+                    seed: int = 42) -> pd.DataFrame:
+    """Bootstrap apparié sur les pannes : à chaque tirage, les mêmes pannes (avec remise) pour toutes les variantes de
+    `sweeps` (sorties d'`inspection_sweep`), et l'aire de chacune. Une ligne par tirage, une colonne par variante."""
+    rng = np.random.default_rng(seed)
+    n_failures = next(iter(sweeps.values()))[1].shape[1]
+    draws = [rng.integers(0, n_failures, n_failures) for _ in range(n_boot)]
+    return pd.DataFrame([{name: area_under(budget, hits[:, idx].mean(axis=1)) for name, (budget, hits) in sweeps.items()}
+                         for idx in draws])
+
+
+def inspection_curve(df: pd.DataFrame, mask: pd.Series, proba: np.ndarray, n_points: int = 120) -> pd.DataFrame:
+    """Recall par panne selon le budget d'inspections, en balayant le seuil : une ligne par seuil."""
+    rows = [{"seuil": (threshold := np.quantile(proba, 1 - q)), **evaluate_inspections(df, mask, proba, threshold)}
+            for q in np.linspace(SWEEP[0], SWEEP[-1], n_points)]
+    return pd.DataFrame(rows).drop(columns=["avances", "par panne"]).sort_values("inspections / machine / semaine")
+
+
+def threshold_for_recall(curve: pd.DataFrame, recall: float) -> float:
+    """Plus haut seuil d'`inspection_curve` qui atteint ce Recall par panne ; -inf (alerter en permanence) sinon."""
+    reached = curve[curve["Recall par panne"] >= recall]
+    return reached["seuil"].max() if len(reached) else -np.inf
+
+
+def proba_before_failures(df: pd.DataFrame, mask: pd.Series, proba: np.ndarray, max_h: int = 36) -> pd.DataFrame:
+    """Probabilité prédite h heures avant chaque panne de la période : une ligne par panne, une colonne par h (pannes
+    avec `max_h` heures d'historique dans la période)."""
+    machine = df.loc[mask, "machine_id_std"]
+    by_machine = pd.Series(proba, index=machine.index).groupby(machine, observed=True)
+    before = pd.concat({h: by_machine.shift(h) for h in range(max_h + 1)}, axis=1)
+    return before[failures(df)[mask]].dropna()
+
+
+def auc_by_hour(df: pd.DataFrame, mask: pd.Series, proba: np.ndarray, healthy: np.ndarray,
+                max_h: int = 36) -> pd.Series:
+    """ROC-AUC entre le score h heures avant une panne et le score des heures saines (`healthy`), pour h = 1…`max_h` :
+    jusqu'à quelle avance le modèle distingue-t-il une panne qui arrive ?"""
+    before = proba_before_failures(df, mask, proba, max_h)
+    neg = proba[healthy]
+    return pd.Series({h: roc_auc_score(np.r_[np.ones(len(before)), np.zeros(len(neg))], np.r_[before[h], neg])
+                      for h in before.columns[1:]})
 
 
 def failure_metrics(data: Dataset, split: str, proba: np.ndarray, threshold: float) -> dict:
@@ -108,6 +171,11 @@ def alert_precision(types: pd.Series, y: pd.Series) -> pd.DataFrame:
     table = table.rename(columns={"size": "alertes", "mean": "precision"}).sort_values("precision", ascending=False)
     table.insert(1, "part", table["alertes"] / table["alertes"].sum())
     return table
+
+
+def pr_auc(model, data: Dataset, rows: str | pd.Series = "validation") -> float:
+    """PR-AUC d'un modèle sur un split ou un masque de lignes."""
+    return float(average_precision_score(data.y(rows), model.predict_proba(data.X(rows))[:, 1]))
 
 
 def model_scores(model, data: Dataset, split: str = "validation") -> dict:

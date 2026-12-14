@@ -30,3 +30,9 @@ def test_xgboost_weights_failures_by_train_ratio_unless_given():
     y = pd.Series([0, 0, 0, 1, 0, 0, 0, 1])
     assert fit("xgboost", X, y, X, y).scale_pos_weight == pytest.approx(3.0)
     assert fit("xgboost", X, y, X, y, scale_pos_weight=1.5).scale_pos_weight == 1.5
+
+
+def test_fixed_settings_can_be_replaced():
+    model = make_model("logreg", solver="lbfgs", max_iter=50)["model"]
+    assert (model.solver, model.max_iter, model.class_weight) == ("lbfgs", 50, "balanced")
+    assert make_model("random_forest", n_estimators=10).n_estimators == 10

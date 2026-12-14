@@ -1,10 +1,11 @@
 """Regroupement des contributions SHAP par famille de `indusense.maintenance.explain`."""
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from indusense.maintenance.explain import (alert_type, by_family, concentration, explain_alerts, feature_family,
-                                          feature_reasons, reasons, top_features)
+                                           feature_reasons, permutation_by_family, reasons, top_features)
 
 
 @pytest.mark.parametrize("feature, family", [
@@ -84,3 +85,21 @@ def test_concentration_counts_features_needed_for_80_percent():
     contrib = pd.DataFrame({f"temp_mean_{i}h": [v] for i, v in enumerate([70, 10, 10, 5, 3, 2])})
     assert concentration(contrib, top=2) == {"top2_share": pytest.approx(0.8), "features_for_80pct": 2,
                                              "n_features": 6}
+
+
+class OnlyA:
+    """Modèle factice dont le score ne dépend que de la colonne `a`."""
+
+    def predict_proba(self, X):
+        p = 1 / (1 + np.exp(-X["a"].to_numpy()))
+        return np.c_[1 - p, p]
+
+
+def test_permutation_by_family_only_hurts_the_family_the_model_uses():
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame({"a": rng.normal(size=500), "b": rng.normal(size=500), "c": rng.normal(size=500)})
+    y = (X["a"] > 0).astype(int)
+    drops = permutation_by_family(OnlyA(), X, y, {"famille a": ["a", "b"], "famille c": ["c"]}, n_repeats=3)
+    assert list(drops.columns) == ["mean", "std"]
+    assert drops.loc["famille a", "mean"] > 0.3
+    assert drops.loc["famille c", "mean"] == 0

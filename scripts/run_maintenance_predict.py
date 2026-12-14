@@ -13,7 +13,7 @@ from pathlib import Path
 
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
-from indusense import config  # noqa: E402
+from indusense import config
 
 
 def main(argv: list[str] | None = None) -> int:

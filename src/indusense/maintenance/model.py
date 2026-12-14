@@ -33,7 +33,8 @@ def scale_pos_weight(y) -> float:
 
 def make_model(kind: str, seed: int = 42, callbacks: list | None = None, **params):
     """Modèle non entraîné : réglages de départ de `kind`, remplacés par `params`. `callbacks` (XGBoost seulement)
-    est appelé à chaque itération, par exemple pour élaguer un essai Optuna."""
+    est appelé à chaque itération, par exemple pour élaguer un essai Optuna. Les réglages fixes (solveur et nombre
+    d'itérations de la régression logistique…) se remplacent de la même façon."""
     if kind not in DEFAULTS:
         raise ValueError(f"Modèle inconnu {kind!r} : choisir parmi {', '.join(DEFAULTS)}")
     params = DEFAULTS[kind] | params
@@ -41,11 +42,12 @@ def make_model(kind: str, seed: int = 42, callbacks: list | None = None, **param
         return Pipeline([
             ("imputer", SimpleImputer(strategy="median")),
             ("scaler", StandardScaler()),
-            ("model", LogisticRegression(class_weight="balanced", solver="liblinear", max_iter=3000, **params)),
+            ("model", LogisticRegression(**{"class_weight": "balanced", "solver": "liblinear", "max_iter": 3000}
+                                         | params)),
         ])
     if kind == "random_forest":
-        return RandomForestClassifier(n_estimators=300, class_weight="balanced_subsample",
-                                      random_state=seed, n_jobs=-1, **params)
+        return RandomForestClassifier(**{"n_estimators": 300, "class_weight": "balanced_subsample",
+                                         "random_state": seed, "n_jobs": -1} | params)
     settings = {"n_estimators": MAX_ROUNDS, "eval_metric": "aucpr", "early_stopping_rounds": EARLY_STOPPING_ROUNDS,
                 "random_state": seed, "n_jobs": -1} | params
     return XGBClassifier(callbacks=callbacks, **settings)

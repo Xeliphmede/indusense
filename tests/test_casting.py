@@ -53,10 +53,10 @@ def test_timestamp_with_offset_is_kept():
 
 # cast_column : type du contrat, puis contraintes du silver_type et de nullable
 
-from decimal import Decimal  # noqa: E402
-import uuid  # noqa: E402
+from decimal import Decimal
+import uuid
 
-from indusense.silver.casting import cast_column  # noqa: E402
+from indusense.silver.casting import cast_column
 
 
 def entry(col_type: str, silver_type: str, nullable: bool | None = None) -> dict:

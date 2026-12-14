@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import shap
+from sklearn.metrics import average_precision_score
 from sklearn.pipeline import Pipeline
 
 FAMILIES = {
@@ -162,6 +163,24 @@ def concentration(contributions: pd.DataFrame, top: int = 5) -> dict:
 
 
 # --- Figures ----------------------------------------------------------------------------------------------------
+
+def permutation_by_family(model, X: pd.DataFrame, y: pd.Series, groups: dict[str, list[str]], n_repeats: int = 5,
+                          seed: int = 42) -> pd.DataFrame:
+    """Importance par permutation d'une famille de features : perte de PR-AUC quand toutes les colonnes de la famille
+    sont mélangées ensemble (les mêmes lignes pour toutes). Une ligne par famille : moyenne et écart-type des
+    `n_repeats` tirages."""
+    rng = np.random.default_rng(seed)
+    base = average_precision_score(y, model.predict_proba(X)[:, 1])
+    drops = {}
+    for name, columns in groups.items():
+        losses = []
+        for _ in range(n_repeats):
+            shuffled = X.copy()
+            shuffled[columns] = X[columns].to_numpy()[rng.permutation(len(X))]
+            losses.append(base - average_precision_score(y, model.predict_proba(shuffled)[:, 1]))
+        drops[name] = {"mean": np.mean(losses), "std": np.std(losses)}
+    return pd.DataFrame(drops).T
+
 
 def _current_figure(size: tuple[float, float], title: str) -> plt.Figure:
     fig = plt.gcf()

@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz machine learning</title>
+<meta name="claude:search" content="Quiz en direct sur le machine learning, à la manière d’un Kahoot : un animateur projette les questions, chacun répond sur son appareil avec un chrono, des points selon la rapidité et un classement. Thèmes : bases du ML, données, algorithmes, métriques, optimisation, MLflow, SHAP et AI Act. Un mode entraînement solo est aussi proposé.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f7,#101114);--card:light-dark(#fff,#1a1b20);--ink:light-dark(#18181b,#f2f2f4);--mute:light-dark(#62626b,#a3a3ad);--line:light-dark(#e4e4e7,#2c2d34);--soft:light-dark(#f0f0f2,#23242b);--blue:#2f5bd3;--orange:#c8641f;--purple:#7048c8;--green:#12805c;--okt:light-dark(#e8f4ef,#13302a);--okc:light-dark(#0e6b4c,#7fd8b0);--kot:light-dark(#fbeceb,#3a1d1b);--koc:light-dark(#a3301f,#f3a397)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Ubuntu Sans",system-ui,sans-serif;overflow-x:clip}
+header{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px);border-bottom:1px solid var(--line);background:var(--card)}
+.bars{display:flex;gap:4px}.bars i{display:block;width:20px;height:5px;border-radius:3px}
+header b{font-weight:600}
+#stat{margin-left:auto;color:var(--mute);font-size:14px;text-align:right}
+main{max-width:1100px;margin:0 auto;padding:24px max(4vw,16px) 48px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 12px;font-weight:700}
+h2{font-size:20px;line-height:1.25;margin:0 0 8px;font-weight:600}
+p{margin:0 0 8px}
+.mute{color:var(--mute)}
+.hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:center;margin:8px 0 28px}
+.hero p{font-size:17px;max-width:62ch}
+.deco{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.deco div{aspect-ratio:1.5;border-radius:14px;background:var(--c);display:grid;place-items:center}
+.deco svg{width:34%;fill:#fff}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input,select{font:inherit;font-size:16px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+.btn{font:inherit;font-weight:600;min-height:44px;padding:10px 18px;border:0;border-radius:10px;background:var(--blue);color:#fff;cursor:pointer;margin-top:14px}
+.btn.alt{background:var(--green)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:inherit;font-size:14px;min-height:38px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.sel{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{font-size:14px;color:var(--mute);margin-top:10px}
+.qhead{display:flex;justify-content:space-between;gap:12px;color:var(--mute);font-size:15px;margin-bottom:6px}
+.q{font-size:clamp(22px,3.4vw,34px);line-height:1.2;margin:6px 0 34px;font-weight:600}
+.timer{position:relative;height:12px;background:var(--soft);border-radius:99px;margin:0 0 20px}
+.timer i{position:absolute;left:0;top:0;bottom:0;width:100%;background:var(--orange);border-radius:99px}
+.timer b{position:absolute;right:0;top:-30px;font-size:20px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ans{display:flex;align-items:center;gap:14px;text-align:left;font:inherit;font-size:18px;font-weight:500;line-height:1.3;color:#fff;background:var(--c);border:0;border-radius:12px;padding:16px;min-height:84px;cursor:pointer}
+.ans svg{width:28px;height:28px;fill:#fff;flex:none}
+.ans:disabled{cursor:default}
+.ans.dim{opacity:.32}
+.ans.chosen{outline:4px solid var(--ink);outline-offset:3px}
+.ans .n{margin-left:auto;font-size:22px;font-weight:700;padding-left:8px}
+.ans.ok .n::before{content:"✓ "}
+.expl{margin-top:18px;padding:14px 16px;border-radius:12px;background:var(--soft)}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:18px}
+.foot .btn{margin-top:0}
+.players{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+.pl{padding:8px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-weight:500}
+.big{font-size:40px;font-weight:700;line-height:1}
+.rank{list-style:none;padding:0;margin:14px 0;max-width:720px}
+.rank li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);margin-bottom:6px}
+.rank li.me{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.rank .r{font-weight:700;color:var(--mute)}
+.rank .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .sc{font-weight:600}
+.rank .gn{color:var(--okc);font-size:14px;margin-left:6px}
+.rank .bar{grid-column:2/4;height:6px;border-radius:3px;background:var(--blue)}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px;max-width:560px;margin:24px 0}
+.podium .nm{font-weight:600;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.podium .sc{text-align:center;color:var(--mute);font-size:14px;margin-bottom:6px}
+.podium .blk{border-radius:10px 10px 0 0;background:var(--c);color:#fff;font-size:30px;font-weight:700;display:grid;place-items:center}
+.result{padding:18px;border-radius:14px;margin-bottom:16px;font-size:22px;font-weight:600}
+.result.ok{background:var(--okt);color:var(--okc)}
+.result.ko{background:var(--kot);color:var(--koc)}
+.result small{display:block;font-size:16px;font-weight:500}
+.wait{text-align:center;padding:48px 0}
+.miss{list-style:none;padding:0;margin:10px 0}
+.miss li{padding:12px 0;border-top:1px solid var(--line)}
+.miss b{display:block}
+@media(max-width:640px){.grid{grid-template-columns:1fr}.hero{grid-template-columns:1fr}.deco{grid-template-columns:repeat(4,1fr)}.deco div{aspect-ratio:1}.ans{min-height:64px;font-size:17px}}
+@media(prefers-reduced-motion:no-preference){.timer i{transition:width .1s linear}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bars"><i style="background:var(--blue)"></i><i style="background:var(--orange)"></i><i style="background:var(--purple)"></i><i style="background:var(--green)"></i></div>
+  <b>Quiz machine learning</b>
+  <span id="stat"></span>
+</header>
+<main id="app"><p class="mute">Chargement du quiz…</p></main>
+<script>
+{
+const TH={b:"Bases du ML",d:"Données",a:"Algorithmes",m:"Métriques",o:"Optimisation",f:"MLflow et SHAP",r:"AI Act"};
+const VF=["Vrai","Faux"];
+const Q=[
+["b","Que fait un modèle de machine learning ?",["Il applique des règles écrites à la main","Il apprend des règles à partir d’exemples","Il recopie les données d’entraînement","Il cherche les réponses sur Internet"],1,"Programmation classique : règles + données → réponses. Machine learning : données + réponses → règles."],
+["b","Le deep learning, c’est…",["Une branche du ML qui utilise des réseaux de neurones","Un synonyme d’IA générative","Une alternative au machine learning","Une méthode de nettoyage des données"],0,"IA ⊃ machine learning ⊃ deep learning ⊃ IA générative."],
+["b","Prédire le prix d’un appartement est un problème de…",["Classification","Régression","Clustering","Renforcement"],1,"Prédire un nombre = régression ; une catégorie = classification."],
+["b","Regrouper des clients sans étiquette, c’est…",["De la classification","De la régression","Du clustering","De l’apprentissage par renforcement"],2,"Pas d’étiquette : apprentissage non supervisé, on découvre des groupes."],
+["b","Un agent qui apprend par essais, erreurs et récompenses relève de l’apprentissage…",["Supervisé","Non supervisé","Par renforcement","Par réduction de dimension"],2,"L’agent agit, reçoit une récompense, et ajuste sa stratégie."],
+["b","Lequel est un hyperparamètre ?",["Les poids d’une régression","Les seuils appris par un arbre","La profondeur maximale d’un arbre","La prédiction du modèle"],2,"Les hyperparamètres sont fixés avant l’entraînement ; les paramètres sont appris."],
+["b","À quoi sert le jeu de test ?",["Régler les hyperparamètres","Entraîner le modèle","Mesurer une seule fois la performance finale","Choisir le seuil de décision"],2,"Le test se regarde une seule fois, à la fin, modèle et seuil figés."],
+["b","Excellent sur l’entraînement, mauvais sur des données nouvelles : le modèle…",["Sous-apprend","Surapprend","Est bien ajusté","Manque de données de test"],1,"Il a appris le bruit par cœur au lieu de la tendance."],
+["b","Une époque, c’est…",["Un passage complet sur toutes les données d’entraînement","Un lot de 32 exemples","Une seule mise à jour des poids","La durée totale d’un entraînement"],0,"On répète plusieurs époques pendant l’entraînement."],
+["b","Le learning rate règle…",["Le nombre d’arbres","La taille de chaque correction","La taille du jeu de test","Le seuil de décision"],1,"Trop grand : on saute le minimum. Trop petit : on avance très lentement."],
+["b","Données datées (série temporelle) : comment découper ?",["Au hasard","Par ordre alphabétique","Passé pour apprendre, futur pour tester","Les plus récentes pour l’entraînement"],2,"Mélanger ferait « voir » le futur au modèle : fuite de données."],
+["b","La validation croisée à K plis…",["Entraîne K fois et fait la moyenne des scores","Utilise K jeux de test à la fin","Découpe les données en K features","Divise le temps d’entraînement par K"],0,"Chaque pli sert une fois de validation : moyenne = score fiable, écart-type = sa marge."],
+["b","Vrai ou faux : un modèle peut être meilleur que ses données.",VF,1,"« Garbage in, garbage out » : la qualité des données plafonne celle du modèle."],
+["d","Au niveau bronze (données brutes), on…",["Corrige les valeurs aberrantes","Signale les problèmes sans corriger","Normalise les colonnes","Supprime les doublons"],1,"Le bronze garde la source intacte et rejouable ; on corrige au silver."],
+["d","Une fuite de données (leakage), c’est…",["Une information indisponible au moment de la décision utilisée comme feature","La perte d’un fichier","Une colonne vide","Un manque de mémoire"],0,"Pour chaque valeur : qui la connaissait, et quand ?"],
+["d","Mise à l’échelle, remplissage par la médiane : ces transformations s’apprennent…",["Sur tout le jeu de données","Sur le test","Sur le train seul, puis s’appliquent à validation et test","Sur la validation"],2,"Les calculer sur tout le jeu fait fuiter de l’information du test."],
+["d","Le sur-échantillonnage SMOTE s’applique…",["Avant le découpage","Sur tout le jeu de données","Uniquement sur le train, dans chaque pli","Sur le test"],2,"Validation et test gardent la vraie proportion de classes."],
+["d","Des données personnelles pseudonymisées sont…",["Anonymes","Toujours des données personnelles","Publiques","Inutilisables"],1,"Pseudonymisé ≠ anonyme : le RGPD s’applique toujours."],
+["d","Une valeur rare et extrême doit être…",["Supprimée d’office","Remplacée par la moyenne","Marquée et vérifiée : c’est parfois le phénomène cherché","Ignorée"],2,"Une fraude ou une panne est justement une valeur rare. Ne supprimer qu’une erreur prouvée."],
+["d","Pour quel modèle la mise à l’échelle des features est-elle inutile ?",["k plus proches voisins","SVM","Arbres de décision","K-means"],2,"Les arbres coupent sur des seuils : l’échelle ne change rien."],
+["d","Un long trou dans une série de mesures : que faire ?",["Recopier la dernière valeur","Remplir avec 0","Laisser vide (NULL) et le signaler","Supprimer la série"],2,"On ne comble que des trous courts, avec une règle fixe et une colonne qui le signale."],
+["d","Un identifiant client comme feature ?",["Bonne idée","À éviter : aucun identifiant comme feature","Obligatoire","Seulement s’il est numérique"],1,"Un identifiant n’a pas de sens général : le modèle l’apprendrait par cœur."],
+["a","La régression logistique sert à…",["Prédire un nombre","Classer (classification)","Faire des groupes","Réduire le nombre de variables"],1,"Malgré son nom, c’est un algorithme de classification."],
+["a","k-NN et K-means :",["Deux noms du même algorithme","k-NN est supervisé (k voisins), K-means non supervisé (K groupes)","Tous deux non supervisés","Tous deux supervisés"],1,"Piège classique : même lettre, rien à voir."],
+["a","Une random forest repose sur…",["Le bagging : des arbres en parallèle qui votent","Le boosting","Un seul arbre très profond","La descente de gradient"],0,"Bagging = bootstrap + aggregating : chaque arbre voit un tirage des données."],
+["a","Le gradient boosting…",["Ajoute des arbres un par un, chacun corrige les erreurs des précédents","Entraîne des arbres indépendants","N’utilise qu’un seul arbre","Fonctionne sans étiquettes"],0,"XGBoost, LightGBM et CatBoost sont des variantes."],
+["a","L’impureté de Gini sert à…",["Choisir la meilleure question (split) d’un arbre","Normaliser les données","Mesurer les émissions de CO₂","Élaguer les essais Optuna"],0,"Gini = p(1 − p) : 0 quand le groupe est pur."],
+["a","Le principal défaut d’un arbre de décision seul ?",["Il est illisible","Il surapprend et il est instable","Il exige une normalisation","Il ne gère que des nombres"],1,"D’où la random forest et le boosting, qui combinent beaucoup d’arbres."],
+["a","Isolation Forest sert à…",["Détecter des anomalies","Classer des images","Prédire un prix","Recommander des produits"],0,"Un point anormal s’isole en très peu de coupes aléatoires."],
+["a","DBSCAN…",["Trouve seul le nombre de groupes et isole le bruit","Demande le nombre de groupes à l’avance","Est supervisé","Ne trouve que des groupes ronds"],0,"Il relie les zones denses ; les points isolés sont du bruit."],
+["a","La PCA (ACP) sert à…",["Résumer beaucoup de variables en quelques axes","Classer des textes","Détecter la fraude","Choisir les hyperparamètres"],0,"Elle garde les axes où les données varient le plus."],
+["a","L’algorithme Apriori trouve…",["Les articles souvent achetés ensemble","Des groupes de clients","Des anomalies","Des probabilités de défaut"],0,"Règles du type « pâtes → sauce tomate »."],
+["a","Naive Bayes est particulièrement bon pour…",["Le texte (filtre anti-spam)","Les images haute résolution","Les jeux vidéo","Les séries temporelles longues"],0,"Très rapide, peu de données nécessaires."],
+["a","Ridge (L2) ou Lasso (L1) : lequel peut mettre des coefficients exactement à 0 ?",["Ridge","Lasso","Aucun des deux","Les deux"],1,"Lasso fait donc aussi de la sélection de variables."],
+["a","La sigmoïde transforme un score en…",["Une probabilité entre 0 et 1","Une classe entière","Une distance","Un nombre de groupes"],0,"Utilisée par la régression logistique : p = 1 / (1 + e⁻ᶻ)."],
+["a","L’early stopping d’un boosting…",["Arrête d’ajouter des arbres quand la validation ne progresse plus","Coupe un essai Optuna","Stoppe la collecte des données","Supprime les premiers arbres"],0,"À ne pas confondre avec le pruning d’Optuna, qui coupe des essais."],
+["m","Recall =",["TP / (TP + FN)","TP / (TP + FP)","(TP + TN) / total","FP / (FP + TN)"],0,"Sur les positifs réels, la part détectée."],
+["m","Precision =",["TP / (TP + FP)","TP / (TP + FN)","TN / (TN + FP)","FP / (FP + TN)"],0,"Sur les alertes, la part de justes."],
+["m","Un faux négatif (FN), c’est…",["Une fausse alerte","Un cas positif raté","Une bonne réponse négative","Un cas positif détecté"],1,"Le modèle dit « négatif » alors que c’était positif."],
+["m","1 % de fraudes. Un modèle qui répond toujours « normal » a une accuracy de…",["1 %","50 %","99 %","0 %"],2,"Et il ne détecte aucune fraude : le piège de l’accuracy."],
+["m","Pour la PR-AUC, le hasard vaut…",["0,5","1","Le taux de positifs","0"],2,"Avec 2 % de positifs, le hasard vaut 0,02."],
+["m","Classe positive rare : quelle aire sous courbe préférer ?",["ROC-AUC","PR-AUC","Accuracy","R²"],1,"La ROC-AUC reste flatteuse grâce aux nombreux vrais négatifs faciles."],
+["m","Rater un cas coûte plus cher qu’une fausse alerte : on privilégie…",["La precision","Le recall","La spécificité","L’accuracy"],1,"Dépistage, maintenance, fraude : on vise un recall élevé."],
+["m","Le score F2…",["Donne deux fois plus de poids au recall","Donne deux fois plus de poids à la precision","Fait la moyenne de deux modèles","Élève le F1 au carré"],0,"β > 1 favorise le recall ; F0,5 favorise la precision."],
+["m","R² = 0 signifie que le modèle…",["Est parfait","Fait aussi bien que prédire toujours la moyenne","Est pire que la moyenne","N’a aucune erreur"],1,"R² < 0 : pire que la moyenne ; R² = 1 : parfait."],
+["m","Quelle métrique pénalise le plus les grosses erreurs ?",["MAE","RMSE","Accuracy","MAPE"],1,"Les écarts sont mis au carré avant d’être moyennés."],
+["m","La MAPE est déconseillée quand…",["La cible peut être proche de 0","Les erreurs sont petites","On a beaucoup de données","La cible est un prix"],0,"Diviser par une valeur proche de 0 fait exploser l’erreur en %."],
+["m","Baisser le seuil de décision…",["Augmente le recall et les fausses alertes","Augmente la precision","Ne change rien","Réduit le nombre d’alertes"],0,"On alerte plus souvent : moins de cas ratés, plus de fausses alertes."],
+["m","ROC-AUC = 0,5 signifie…",["Un modèle parfait","Pas mieux que le hasard","50 % de recall","50 % d’accuracy"],1,"C’est la probabilité qu’un positif ait un score plus haut qu’un négatif."],
+["m","Sur quel jeu choisit-on le seuil de décision ?",["Le test","La validation","L’entraînement","Peu importe"],1,"On règle sur la validation, on juge sur le test."],
+["m","En multi-classe, average=\"macro\"…",["Fait compter toutes les classes autant","Pondère par l’effectif des classes","Cumule tous les TP, FP et FN","Ne garde que la plus grande classe"],0,"« weighted » pondère par l’effectif et masque les classes rares."],
+["o","Grid search : 5 valeurs pour chacun de 4 hyperparamètres. Combien de combinaisons ?",["20","125","625","1 024"],2,"5⁴ = 625, et autant d’entraînements par pli de validation croisée."],
+["o","À budget égal, la random search bat souvent la grille, car…",["Peu d’hyperparamètres comptent vraiment","Elle est exhaustive","Elle apprend des essais passés","Elle utilise le jeu de test"],0,"Chaque essai teste une valeur nouvelle de chaque réglage."],
+["o","Le sampler par défaut d’Optuna est…",["La grille","TPE","CMA-ES","Le hasard"],1,"Tree-structured Parzen Estimator : il cherche à quoi ressemblent les bons essais."],
+["o","Le pruner d’Optuna (MedianPruner)…",["Coupe tôt les essais sous la médiane","Arrête l’entraînement d’un arbre","Supprime des features","Réduit le jeu de test"],0,"Même nombre d’essais, bien moins de calcul."],
+["o","Un learning rate se cherche plutôt…",["En échelle log : 0,001 · 0,01 · 0,1","En échelle linéaire : 0,1 · 0,2 · 0,3","Sans bornes","Toujours à 0,5"],0,"C’est l’ordre de grandeur qui compte."],
+["o","Le meilleur réglage tombe au bord de l’intervalle testé :",["On élargit l’intervalle","On garde ce réglage","On réduit l’intervalle","On teste sur le jeu de test"],0,"L’optimum est peut-être au-delà."],
+["o","Un gain plus petit que l’écart-type de la validation croisée…",["Est du bruit : préférer la configuration la plus simple","Prouve l’amélioration","Oblige à tout refaire","Se vérifie sur le test plusieurs fois"],0,"Un écart sous le bruit n’est pas un gain."],
+["o","Dans Optuna, un trial c’est…",["La campagne complète","Un essai : un jeu de réglages évalué","La méthode qui propose les réglages","L’arrêt précoce"],1,"Study = la campagne, sampler = qui propose, pruner = qui coupe."],
+["o","CodeCarbon estime…",["Les émissions de CO₂ d’un calcul","Le coût du cloud en euros","La précision du modèle","La taille du dataset"],0,"Il mesure l’énergie (kWh) et la convertit en gCO₂eq."],
+["o","Les émissions estimées dépendent fortement…",["Du mix électrique du pays","Du nombre de commentaires dans le code","Du nom du modèle","Du format des fichiers"],0,"Une électricité bas carbone donne moins de gCO₂eq par kWh."],
+["o","Quel réflexe de green AI ?",["Le modèle le plus simple qui suffit","Toujours plus d’essais","Une grille exhaustive sur tout","Réentraîner chaque jour"],0,"Le meilleur modèle n’est pas le plus performant, c’est le mieux proportionné."],
+["f","Dans MLflow, un run c’est…",["Une exécution tracée : réglages, métriques, fichiers","Un groupe d’expériences","Un serveur de modèles","Un jeu de données"],0,"Les runs sont regroupés dans une experiment."],
+["f","Où MLflow range-t-il les fichiers d’un run (modèle, figures) ?",["Artifact store","Tracking","Model registry","Interface web"],0,"Le tracking garde les réglages et métriques ; l’artifact store, les fichiers."],
+["f","Le Model Registry sert à…",["Gérer les versions d’un modèle et leur statut","Stocker les données brutes","Tracer les métriques par époque","Dessiner des graphiques"],0,"None → Staging → Production → Archived."],
+["f","Quel statut porte le modèle actif, en service ?",["Staging","Production","Archived","None"],1,"Staging = candidat en test ; Archived = retiré."],
+["f","mlflow.sklearn.autolog()…",["Enregistre automatiquement réglages, métriques et modèle","Déploie le modèle","Optimise les hyperparamètres","Supprime les anciens runs"],0,"Une ligne avant l’entraînement suffit."],
+["f","Params et metrics dans MLflow :",["Params = réglages fixes ; metrics = nombres mesurés, qui peuvent évoluer","C’est la même chose","Params = scores ; metrics = réglages","Metrics = fichiers"],0,"Les fichiers sont des artifacts."],
+["f","Une valeur SHAP, c’est…",["La contribution d’une feature à une prédiction","L’importance d’un hyperparamètre","L’erreur du modèle","Le taux de CO₂"],0,"Issue de la théorie des jeux : la part équitable de chaque feature."],
+["f","Prédiction = valeur de base + …",["La somme des valeurs SHAP","La moyenne des features","Le learning rate","Le seuil"],0,"La valeur de base est la prédiction moyenne."],
+["f","Un graphique SHAP waterfall montre…",["Pourquoi une prédiction précise","L’importance globale sur tout le jeu","L’historique d’Optuna","La courbe ROC"],0,"Global : beeswarm ou barres. Local : waterfall."],
+["f","TreeExplainer est…",["Exact et rapide pour les modèles d’arbres","Réservé aux réseaux de neurones","Lent mais valable pour tout modèle","Réservé à la régression linéaire"],0,"KernelSHAP marche avec tout modèle, mais lentement."],
+["f","Vrai ou faux : une forte valeur SHAP prouve que la feature cause le phénomène.",VF,1,"SHAP montre ce que le modèle utilise, pas la cause."],
+["f","Une seule feature explique presque tout le modèle : on suspecte…",["Une fuite de données","Un excellent modèle","Un manque d’arbres","Un learning rate trop faible"],0,"Elle « voit » peut-être le futur ou la réponse."],
+["r","Dans l’AI Act, le niveau de risque dépend…",["De l’usage du système","De la technologie employée","De la taille du modèle","Du langage de programmation"],0,"Le même modèle peut être minimal ou à haut risque selon son usage."],
+["r","La notation sociale entraînant un traitement défavorable injustifié est…",["Interdite","À haut risque","À risque limité","À risque minimal"],0,"Pratique de l’article 5, interdite depuis le 2 février 2025."],
+["r","Un outil de tri automatique de CV est…",["Interdit","À haut risque","À risque limité","À risque minimal"],1,"L’emploi fait partie des domaines de l’Annexe III."],
+["r","Un chatbot doit…",["Dire à l’utilisateur qu’il parle à une IA","Être interdit","Obtenir un marquage CE","Rien du tout"],0,"Risque limité : obligation de transparence (article 50)."],
+["r","Un filtre anti-spam est…",["À risque minimal","À haut risque","Interdit","À risque limité"],0,"Aucune obligation propre, codes de conduite volontaires."],
+["r","Amende maximale pour une pratique interdite :",["35 M€ ou 7 % du CA mondial","15 M€ ou 3 % du CA mondial","7,5 M€ ou 1 % du CA mondial","1 M€"],0,"On retient le plus élevé des deux montants."],
+["r","Le déployeur d’un système à haut risque conserve les journaux au moins…",["6 mois","1 mois","10 ans","1 semaine"],0,"Il doit aussi confier le contrôle humain à des personnes formées."],
+["r","Depuis quand les pratiques interdites s’appliquent-elles ?",["2 février 2025","1er août 2024","2 août 2026","2 août 2027"],0,"Le 1er août 2024 est l’entrée en vigueur du règlement."],
+["r","La reconnaissance des émotions au travail (hors raison médicale ou de sécurité) est…",["Interdite","À haut risque","À risque minimal","À risque limité"],0,"Idem à l’école."],
+["r","Le fournisseur (provider) d’un système d’IA, c’est…",["Celui qui le développe et le met sur le marché sous son nom","Celui qui l’utilise dans son travail","Celui qui l’importe dans l’UE","L’utilisateur final"],0,"Celui qui l’utilise sous son autorité est le déployeur."]
+];
+const COL=["var(--blue)","var(--orange)","var(--purple)","var(--green)"];
+const SH=['<path d="M12 3 22 20H2z"/>','<path d="M12 2 22 12 12 22 2 12z"/>','<circle cx="12" cy="12" r="10"/>','<rect x="3" y="3" width="18" height="18" rx="2"/>'];
+const shape=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${SH[k]}</svg>`;
+const app=document.getElementById("app"),stat=document.getElementById("stat");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hx=c=>"\\"+"u"+c.toString(16).padStart(4,"0");
+const BAD=new RegExp("["+[[0,31],[127,159],[173,173],[8203,8207],[8232,8238],[8288,8303],[65279,65279]].map(([a,b])=>hx(a)+"-"+hx(b)).join("")+"]","g");
+const clean=s=>String(s||"").replace(BAD,"").trim().slice(0,20);
+const fmt=n=>Number(n||0).toLocaleString("fr-FR");
+const pts=(ms,dur)=>Math.round(1000*(1-Math.min(ms,dur)/dur/2));
+function hash(s){let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function order(qid,g){const idx=Q[qid][2].map((_,i)=>i);if(idx.length<3)return idx;const r=rng(hash(g+":"+qid));for(let i=idx.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]]}return idx}
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+let room=null,canEdit=false,conn=false,view="home",name=store.get("quiz-name")||"";
+let cfg={th:Object.keys(TH),count:15,dur:20};
+const H={on:false};
+const P={st:null,ans:null,deadline:0,score:0,scored:""};
+let SO=null;
+
+function pool(){return Q.map((_,i)=>i).filter(i=>cfg.th.includes(Q[i][0]))}
+function pick(n){const p=pool();for(let i=p.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[p[i],p[j]]=[p[j],p[i]]}return n?p.slice(0,n):p}
+const newId=()=>Math.random().toString(36).slice(2,8);
+const keyOf=p=>p.by||p.peer;
+function myKey(){const p=room&&room.peers().find(x=>x.sameTab);return p?keyOf(p):null}
+
+/* ---------- animateur ---------- */
+function present(){
+  if(!room||!H.on)return[];
+  const seen=new Map();
+  for(const p of room.peers()){const pr=p.presence||{};if(p.kind==="viewer"&&pr.role==="p"&&pr.g===H.g&&clean(pr.name))seen.set(keyOf(p),p)}
+  return[...seen.values()];
+}
+function hostOpen(){
+  Object.assign(H,{on:true,g:newId(),seq:pick(cfg.count),n:0,ph:"lobby",dur:cfg.dur*1000,deadline:0,players:new Map(),ans:new Map(),gain:new Map()});
+  view="host";hostEmit();render();
+}
+function hostSync(){
+  if(!H.on)return;
+  const here=present();
+  for(const p of here){
+    const k=keyOf(p),nm=clean(p.presence.name);
+    if(!H.players.has(k))H.players.set(k,{name:nm,score:0});
+    H.players.get(k).name=nm;
+    const a=p.presence.a,q=Q[H.seq[H.n]];
+    if(H.ph==="q"&&a&&a.g===H.g&&a.n===H.n&&!H.ans.has(k)&&Number.isInteger(a.c)&&a.c>=0&&a.c<q[2].length)
+      H.ans.set(k,{c:a.c,ms:Math.max(0,Math.min(Number(a.ms)||H.dur,H.dur))});
+  }
+  if(H.ph==="q"&&here.length&&here.every(p=>H.ans.has(keyOf(p))))hostReveal();
+}
+function hostStart(){H.n=0;H.ph="q";H.ans=new Map();H.deadline=Date.now()+H.dur;hostEmit();render()}
+function hostReveal(){
+  if(H.ph!=="q")return;
+  const q=Q[H.seq[H.n]];H.gain=new Map();
+  for(const[k,a]of H.ans){const pl=H.players.get(k);if(!pl)continue;const g=a.c===q[3]?pts(a.ms,H.dur):0;pl.score+=g;H.gain.set(k,g)}
+  H.ph="rev";hostEmit();render();
+}
+function hostNext(){
+  if(H.ph==="rev")H.ph="board";
+  else if(H.ph==="board"){if(H.n+1<H.seq.length){H.n++;H.ph="q";H.ans=new Map();H.deadline=Date.now()+H.dur}else H.ph="end"}
+  hostEmit();render();
+}
+const ranking=()=>[...H.players.entries()].sort((a,b)=>b[1].score-a[1].score);
+function distr(){const c=Q[H.seq[H.n]][2].map(()=>0);for(const a of H.ans.values())c[a.c]++;return c}
+function hostEmit(){
+  if(!room||!H.on)return;
+  const d={g:H.g,ph:H.ph,n:H.n,tot:H.seq.length,qid:H.seq[H.n],dur:H.dur,np:present().length};
+  if(H.ph==="q"){d.rem=Math.max(0,H.deadline-Date.now());d.cnt=H.ans.size}
+  if(H.ph==="rev"||H.ph==="board"||H.ph==="end"){
+    const r=ranking();d.s={};for(const[k,p]of r.slice(0,60))d.s[k]=p.score;
+    d.top=r.slice(0,5).map(([,p])=>[p.name,p.score]);
+    if(H.ph==="rev")d.dist=distr();
+  }
+  room.emit("state",d).catch(()=>{});
+}
+function hostStop(){H.on=false;view="home";render()}
+
+/* ---------- joueur ---------- */
+function join(){
+  const v=clean(document.getElementById("pseudo")?.value);
+  if(!v||!room)return;
+  name=v;store.set("quiz-name",name);
+  view="player";P.st=null;P.ans=null;P.score=0;P.scored="";
+  room.presence({role:"p",name,g:null,a:null}).catch(()=>{});
+  render();
+}
+function leave(){if(room)room.presence({role:null,g:null,a:null}).catch(()=>{});view="home";render()}
+function onState(m){
+  if(H.on||m.sameTab)return;
+  const d=m.data;
+  if(!d||typeof d!=="object"||typeof d.g!=="string"||!Number.isInteger(d.qid)||!Q[d.qid]||!Number.isInteger(d.n)||!(d.dur>0))return;
+  const old=P.st;
+  if(view!=="player"){P.st=null;return}
+  const newGame=!old||old.g!==d.g;
+  if(newGame){P.score=0;P.scored="";P.ans=null;room.presence({g:d.g,a:null}).catch(()=>{})}
+  const fresh=newGame||old.n!==d.n||old.ph!==d.ph;
+  if(d.ph==="q"&&(newGame||old.n!==d.n||old.ph!=="q")){P.deadline=Date.now()+Math.max(0,Number(d.rem)||0);P.ans=null}
+  if(d.ph==="rev"&&P.scored!==d.g+":"+d.n){P.scored=d.g+":"+d.n;if(P.ans&&P.ans.n===d.n&&P.ans.c===Q[d.qid][3])P.score+=pts(P.ans.ms,d.dur)}
+  P.st=d;
+  if(fresh)render();else live();
+}
+function answer(pos){
+  const d=P.st;if(!d||d.ph!=="q"||P.ans||Date.now()>P.deadline)return;
+  const c=order(d.qid,d.g)[pos];
+  P.ans={g:d.g,n:d.n,c,ms:Math.max(0,Math.min(d.dur,d.dur-(P.deadline-Date.now())))};
+  room.presence({a:P.ans}).catch(()=>{});
+  render();
+}
+function myStanding(d){
+  const k=myKey(),s=d.s&&typeof d.s==="object"?d.s:{};
+  const vals=Object.values(s).filter(v=>typeof v==="number");
+  const mine=typeof s[k]==="number"?s[k]:P.score;
+  const rank=typeof s[k]==="number"?1+vals.filter(v=>v>mine).length:null;
+  return{mine,rank,count:Math.max(vals.length,Number(d.np)||0)};
+}
+
+/* ---------- solo ---------- */
+function soloStart(){const dur=cfg.dur*1000;SO={g:newId(),seq:pick(cfg.count),n:0,ph:"q",score:0,dur,deadline:Date.now()+dur,ans:null,gain:0,miss:[]};view="solo";render()}
+function soloAnswer(pos){
+  if(!SO||SO.ph!=="q")return;
+  const qid=SO.seq[SO.n],c=pos==null?null:order(qid,SO.g)[pos];
+  const ms=SO.dur-Math.max(0,SO.deadline-Date.now()),ok=c===Q[qid][3];
+  SO.ans=c;SO.gain=ok?pts(ms,SO.dur):0;SO.score+=SO.gain;if(!ok)SO.miss.push(qid);SO.ph="rev";render();
+}
+function soloNext(){
+  if(SO.n+1<SO.seq.length){SO.n++;SO.ph="q";SO.ans=null;SO.deadline=Date.now()+SO.dur}
+  else{SO.ph="end";const b=Number(store.get("quiz-best"))||0;if(SO.score>b)store.set("quiz-best",String(SO.score))}
+  render();
+}
+
+/* ---------- rendu ---------- */
+const timer=()=>`<div class="timer" role="timer"><i id="bar"></i><b id="secs"></b></div>`;
+const qhead=(qid,n,tot,extra="")=>`<div class="qhead"><span>Question ${n+1} / ${tot} · ${esc(TH[Q[qid][0]])}</span><span>${extra}</span></div><h2 class="q">${esc(Q[qid][1])}</h2>`;
+function grid(qid,g,o={}){
+  const q=Q[qid],ord=order(qid,g);
+  return`<div class="grid">${ord.map((oi,pos)=>{
+    const cls=["ans"];
+    if(o.reveal)cls.push(oi===q[3]?"ok":"dim");
+    if(o.chosen===oi)cls.push("chosen");
+    const n=o.dist?`<span class="n">${o.dist[oi]||0}</span>`:o.reveal&&oi===q[3]?`<span class="n"></span>`:"";
+    const off=!o.click||o.reveal||o.chosen!=null;
+    return`<button class="${cls.join(" ")}" style="--c:${COL[pos]}" data-pos="${pos}"${off?" disabled":""}>${shape(pos)}<span>${esc(q[2][oi])}</span>${n}</button>`;
+  }).join("")}</div>`;
+}
+const expl=qid=>`<div class="expl"><b>Bonne réponse : ${esc(Q[qid][2][Q[qid][3]])}.</b> ${esc(Q[qid][4])}</div>`;
+function rankList(rows){
+  const max=Math.max(1,...rows.map(r=>r.score));
+  return`<ol class="rank">${rows.map((r,i)=>`<li class="${r.me?"me":""}"><span class="r">${i+1}</span><span class="nm">${esc(r.name||"Joueur")}</span><span class="sc">${fmt(r.score)}${r.gain?`<span class="gn">+${fmt(r.gain)}</span>`:""}</span><span class="bar" style="width:${Math.round(100*r.score/max)}%"></span></li>`).join("")}</ol>`;
+}
+function podium(top){
+  const slot=(i,h,c)=>top[i]?`<div><div class="nm">${esc(top[i][0]||"Joueur")}</div><div class="sc">${fmt(top[i][1])} pts</div><div class="blk" style="--c:${c};height:${h}px">${i+1}</div></div>`:"<div></div>";
+  return`<div class="podium">${slot(1,110,"var(--orange)")}${slot(0,150,"var(--blue)")}${slot(2,80,"var(--purple)")}</div>`;
+}
+function settings(){
+  const n=pool().length;
+  return`<label>Thèmes</label><div class="chips">${Object.entries(TH).map(([k,v])=>`<button class="chip${cfg.th.includes(k)?" on":""}" data-act="th" data-k="${k}" aria-pressed="${cfg.th.includes(k)}">${esc(v)}</button>`).join("")}</div>
+  <div class="sel"><div><label for="count">Questions</label><select id="count">${[10,15,20,30,0].map(v=>`<option value="${v}"${cfg.count===v?" selected":""}>${v||"Toutes ("+n+")"}</option>`).join("")}</select></div>
+  <div><label for="dur">Temps par question</label><select id="dur">${[10,20,30].map(v=>`<option value="${v}"${cfg.dur===v?" selected":""}>${v} s</option>`).join("")}</select></div></div>
+  <p class="note">${n} questions dans les thèmes choisis.</p>`;
+}
+function home(){
+  const best=Number(store.get("quiz-best"))||0;
+  return`<section class="hero"><div><h1>Quiz machine learning</h1><p>${Q.length} questions sur les notions du sprint 2 : bases, données, algorithmes, métriques, optimisation, MLflow, SHAP et AI Act. Joue en direct à plusieurs, ou entraîne-toi seul.</p></div>
+  <div class="deco" aria-hidden="true">${COL.map((c,i)=>`<div style="--c:${c}">${shape(i)}</div>`).join("")}</div></section>
+  <section class="row">
+    <div class="card"><h2>Rejoindre une partie</h2><p class="mute">Ouvre ce lien quand l’animateur a ouvert le salon, puis choisis un pseudo.</p>
+      <form id="joinf"><label for="pseudo">Pseudo</label><input id="pseudo" maxlength="20" autocomplete="nickname" value="${esc(name)}" required>
+      <button class="btn"${room?"":" disabled"}>Rejoindre</button></form>
+      ${room?"":`<p class="note">Le jeu en direct n’est pas disponible dans cette vue.</p>`}</div>
+    <div class="card"><h2>S’entraîner seul</h2>${settings()}<button class="btn alt" data-act="solo">Commencer</button>${best?`<p class="note">Ton meilleur score : ${fmt(best)} pts</p>`:""}</div>
+    ${canEdit&&room?`<div class="card"><h2>Animer une partie</h2><p class="mute">Tu projettes les questions ; les autres répondent sur leur appareil. Points selon la justesse et la rapidité.</p><button class="btn" data-act="open"${pool().length?"":" disabled"}>Ouvrir le salon</button><p class="note">Utilise les réglages du bloc « S’entraîner seul ».</p></div>`:""}
+  </section>`;
+}
+function hostView(){
+  const qid=H.seq[H.n];
+  if(H.ph==="lobby"){
+    const ps=present();
+    return`<h1>Salon ouvert</h1><p class="mute">Les participants ouvrent ce même lien, puis choisissent « Rejoindre ». ${H.seq.length} questions · ${H.dur/1000} s par question.</p>
+    <div class="players">${ps.map(p=>`<span class="pl">${esc(clean(p.presence.name))}</span>`).join("")||`<span class="mute">Personne pour l’instant…</span>`}</div>
+    <div class="foot"><span><span class="big">${ps.length}</span> joueur${ps.length>1?"s":""}</span><span><button class="btn ghost" data-act="stop">Annuler</button> <button class="btn" data-act="start"${ps.length?"":" disabled"}>Lancer la partie</button></span></div>`;
+  }
+  if(H.ph==="q")return qhead(qid,H.n,H.seq.length)+timer()+grid(qid,H.g)+`<div class="foot"><span id="cnt" class="mute">${H.ans.size} / ${present().length} réponses</span><button class="btn ghost" data-act="reveal">Révéler maintenant</button></div>`;
+  if(H.ph==="rev")return qhead(qid,H.n,H.seq.length,`${H.ans.size} réponse${H.ans.size>1?"s":""}`)+grid(qid,H.g,{reveal:true,dist:distr()})+expl(qid)+`<div class="foot"><span></span><button class="btn" data-act="next">Classement</button></div>`;
+  if(H.ph==="board"){
+    const r=ranking().slice(0,10).map(([k,p])=>({name:p.name,score:p.score,gain:H.gain.get(k)||0}));
+    const last=H.n+1>=H.seq.length;
+    return`<h1>Classement</h1><p class="mute">Après la question ${H.n+1} sur ${H.seq.length}.</p>${r.length?rankList(r):`<p class="mute">Aucun joueur.</p>`}<div class="foot"><span></span><button class="btn" data-act="next">${last?"Résultats finaux":"Question suivante"}</button></div>`;
+  }
+  const r=ranking();
+  return`<h1>Résultats</h1>${podium(r.slice(0,3).map(([,p])=>[p.name,p.score]))}${r.length>3?rankList(r.slice(3,20).map(([,p])=>({name:p.name,score:p.score}))).replace('<ol class="rank">','<ol class="rank" start="4">'):""}
+  <div class="foot"><span></span><span><button class="btn ghost" data-act="stop">Accueil</button> <button class="btn" data-act="open">Rejouer avec d’autres questions</button></span></div>`;
+}
+function playerView(){
+  const d=P.st,who=`<span>${esc(name)}</span>`;
+  if(!d)return`<div class="wait"><h1>Bonjour ${esc(name)}</h1><p class="mute">En attente de l’animateur. La partie s’affichera ici dès que le salon sera ouvert.</p><button class="btn ghost" data-act="leave">Quitter</button></div>`;
+  if(d.ph==="lobby")return`<div class="wait"><h1>C’est noté, ${esc(name)}</h1><p class="mute">La partie va commencer. <span id="np">${Number(d.np)||1}</span> joueur(s) dans le salon.</p></div>`;
+  if(d.ph==="q"){
+    const sent=P.ans&&P.ans.n===d.n;
+    return qhead(d.qid,d.n,d.tot,who)+timer()+grid(d.qid,d.g,{click:true,chosen:sent?P.ans.c:null})+`<p class="note">${sent?"Réponse envoyée. Attends la fin du chrono.":"Plus tu réponds vite, plus tu marques de points."}</p>`;
+  }
+  const st=myStanding(d),pos=st.rank?`${st.rank}${st.rank===1?"er":"e"} sur ${st.count}`:"";
+  if(d.ph==="rev"){
+    const q=Q[d.qid],mine=P.ans&&P.ans.n===d.n?P.ans.c:null,ok=mine===q[3];
+    const head=mine==null?`<div class="result ko">Pas de réponse<small>${fmt(st.mine)} pts${pos?" · "+pos:""}</small></div>`
+      :ok?`<div class="result ok">Bonne réponse, +${fmt(pts(P.ans.ms,d.dur))} pts<small>${fmt(st.mine)} pts${pos?" · "+pos:""}</small></div>`
+      :`<div class="result ko">Raté<small>${fmt(st.mine)} pts${pos?" · "+pos:""}</small></div>`;
+    return head+qhead(d.qid,d.n,d.tot,who)+grid(d.qid,d.g,{reveal:true,chosen:mine,dist:Array.isArray(d.dist)?d.dist:null})+expl(d.qid);
+  }
+  const top=Array.isArray(d.top)?d.top.filter(t=>Array.isArray(t)).map(t=>[clean(t[0]),Number(t[1])||0]):[];
+  if(d.ph==="board")return`<div class="wait"><p class="mute">Après la question ${d.n+1} sur ${d.tot}</p><div class="big">${fmt(st.mine)} pts</div><p>${pos||"&nbsp;"}</p></div>${rankList(top.map(t=>({name:t[0],score:t[1]})))}`;
+  return`<h1>Résultats</h1><p>${esc(name)} : <b>${fmt(st.mine)} pts</b>${pos?" · "+pos:""}</p>${podium(top.slice(0,3))}<button class="btn ghost" data-act="leave">Accueil</button>`;
+}
+function soloView(){
+  const qid=SO.seq[SO.n];
+  if(SO.ph==="q")return qhead(qid,SO.n,SO.seq.length,`${fmt(SO.score)} pts`)+timer()+grid(qid,SO.g,{click:true});
+  if(SO.ph==="rev"){
+    const ok=SO.ans===Q[qid][3];
+    return`<div class="result ${ok?"ok":"ko"}">${ok?`Bonne réponse, +${fmt(SO.gain)} pts`:SO.ans==null?"Temps écoulé":"Raté"}<small>${fmt(SO.score)} pts</small></div>`+qhead(qid,SO.n,SO.seq.length)+grid(qid,SO.g,{reveal:true,chosen:SO.ans})+expl(qid)+`<div class="foot"><span></span><button class="btn" data-act="snext">${SO.n+1<SO.seq.length?"Question suivante":"Voir le bilan"}</button></div>`;
+  }
+  const good=SO.seq.length-SO.miss.length;
+  return`<h1>${fmt(SO.score)} pts</h1><p>${good} bonne${good>1?"s":""} réponse${good>1?"s":""} sur ${SO.seq.length}. Meilleur score : ${fmt(Math.max(SO.score,Number(store.get("quiz-best"))||0))} pts.</p>
+  ${SO.miss.length?`<h2>À revoir</h2><ul class="miss">${SO.miss.map(i=>`<li><b>${esc(Q[i][1])}</b>${esc(Q[i][2][Q[i][3]])}. <span class="mute">${esc(Q[i][4])}</span></li>`).join("")}</ul>`:`<p>Sans faute !</p>`}
+  <div class="foot"><span></span><span><button class="btn ghost" data-act="home">Accueil</button> <button class="btn alt" data-act="solo">Rejouer</button></span></div>`;
+}
+function render(){
+  app.innerHTML=view==="host"&&H.on?hostView():view==="player"?playerView():view==="solo"&&SO?soloView():home();
+  status();tick();
+}
+function live(){
+  const d=P.st,np=document.getElementById("np");
+  if(np&&d)np.textContent=Number(d.np)||1;
+}
+function status(){
+  if(!room){stat.textContent="";return}
+  const n=room.peers().length;
+  stat.textContent=(conn?"En direct":"Connexion…")+(n?` · ${n} ici`:"");
+}
+function tick(){
+  let dl=0,dur=1;
+  if(view==="host"&&H.on&&H.ph==="q"){dl=H.deadline;dur=H.dur;if(Date.now()>=dl){hostReveal();return}}
+  else if(view==="player"&&P.st&&P.st.ph==="q"){dl=P.deadline;dur=P.st.dur}
+  else if(view==="solo"&&SO&&SO.ph==="q"){dl=SO.deadline;dur=SO.dur;if(Date.now()>=dl){soloAnswer(null);return}}
+  else return;
+  const left=Math.max(0,dl-Date.now()),b=document.getElementById("bar"),s=document.getElementById("secs");
+  if(b)b.style.width=(100*left/dur)+"%";
+  if(s)s.textContent=Math.ceil(left/1000);
+  if(view==="player"&&left<=0)app.querySelectorAll(".ans").forEach(x=>{x.disabled=true});
+}
+
+/* ---------- événements ---------- */
+app.addEventListener("click",e=>{
+  const a=e.target.closest("[data-pos]");
+  if(a&&!a.disabled){const pos=Number(a.dataset.pos);if(view==="player")answer(pos);else if(view==="solo")soloAnswer(pos);return}
+  const b=e.target.closest("[data-act]");if(!b)return;
+  const act=b.dataset.act;
+  if(act==="th"){const k=b.dataset.k;cfg.th=cfg.th.includes(k)?cfg.th.filter(x=>x!==k):[...cfg.th,k];if(!cfg.th.length)cfg.th=[k];render()}
+  else if(act==="solo"){if(pool().length)soloStart()}
+  else if(act==="snext")soloNext();
+  else if(act==="home"){view="home";render()}
+  else if(act==="open")hostOpen();
+  else if(act==="start")hostStart();
+  else if(act==="reveal")hostReveal();
+  else if(act==="next")hostNext();
+  else if(act==="stop")hostStop();
+  else if(act==="leave")leave();
+});
+app.addEventListener("change",e=>{
+  if(e.target.id==="count"){cfg.count=Number(e.target.value)}
+  if(e.target.id==="dur"){cfg.dur=Number(e.target.value)}
+});
+app.addEventListener("input",e=>{if(e.target.id==="pseudo")name=e.target.value});
+app.addEventListener("submit",e=>{e.preventDefault();if(e.target.id==="joinf")join()});
+setInterval(tick,100);
+setInterval(()=>{if(H.on)hostEmit()},1500);
+
+function onPeers(ch){
+  status();
+  if(H.on){
+    hostSync();
+    if(ch.joined.length)hostEmit();
+    if(H.ph==="lobby")render();
+    else if(H.ph==="q"){const c=document.getElementById("cnt");if(c)c.textContent=`${H.ans.size} / ${present().length} réponses`}
+  }
+}
+function boot(){
+  const cl=window.claude;if(!cl||typeof cl.use!=="function")return;
+  cl.use("user").then(async u=>{if(!u)return;try{canEdit=!!(await u.canEdit())}catch(e){}if(view==="home")render()}).catch(()=>{});
+  cl.use("room").then(r=>{
+    if(!r)return;
+    room=r;
+    r.on("state",onState,()=>{});
+    r.onPeers(onPeers,()=>{room=null;if(view==="player")view="home";render()});
+    r.onConnection(c=>{conn=c;status()},()=>{});
+    if(view==="home")render();
+    if(H.on)hostEmit();
+  }).catch(()=>{});
+}
+function start(data){
+  data=data||{};
+  if(data.cfg&&Array.isArray(data.cfg.th))cfg=data.cfg;
+  if(typeof data.name==="string")name=data.name;
+  if(data.H&&data.H.seq){
+    Object.assign(H,data.H,{on:true,players:new Map(data.H.players||[]),ans:new Map(data.H.ans||[]),gain:new Map(data.H.gain||[])});
+    if(H.ph==="q")H.deadline=Date.now()+H.dur;
+    view="host";
+  }else if(data.SO&&data.SO.seq){SO=data.SO;if(SO.ph==="q")SO.deadline=Date.now()+SO.dur;view="solo"}
+  render();boot();
+}
+const hot=window.claude&&window.claude.hot;
+if(hot&&typeof hot.snapshot==="function")hot.snapshot(()=>({cfg,name,H:H.on?{g:H.g,seq:H.seq,n:H.n,ph:H.ph,dur:H.dur,players:[...H.players],ans:[...H.ans],gain:[...H.gain]}:null,SO:view==="solo"?SO:null}));
+if(hot&&typeof hot.ready==="function")hot.ready(start);else start(hot&&hot.data||{});
+}
+</script>
+</body>
+</html>

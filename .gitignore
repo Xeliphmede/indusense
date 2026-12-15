@@ -22,3 +22,6 @@ mlruns/
 # Maintenance : modèle sauvegardé et rapports, régénérés par scripts/run_maintenance_pipeline.py
 models/
 reports/
+
+# Images MVTec AD (licence CC BY-NC-SA, ~160 Mo) : non versionnées
+datas/mvtec/

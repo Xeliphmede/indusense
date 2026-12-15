@@ -11,6 +11,7 @@ RAW_DIR = ROOT / "datas"  # fichiers sources (CSV, script SQL)
 MODELS_DIR = ROOT / "models"  # modèles sauvegardés par les pipelines (non versionné)
 REPORTS_DIR = ROOT / "reports"  # tableaux et rapports des pipelines (non versionné)
 FIGURES_DIR = REPORTS_DIR / "figures"
+MVTEC_DIR = RAW_DIR / "mvtec"  # images MVTec AD, une catégorie par sous-dossier (non versionné)
 
 RANDOM_SEED = 42
 COUNTRY_ISO_CODE = "FRA"  # mix électrique utilisé par CodeCarbon (France : bas carbone)

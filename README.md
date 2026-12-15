@@ -18,7 +18,7 @@ définition de la cible (001), doctrine bronze (002), fuseau horaire (003), déd
 
 ## Installation
 
-Prérequis : [uv](https://docs.astral.sh/uv/), Python 3.15 (`uv python install 3.15`), Docker ; VS Code avec les
+Prérequis : [uv](https://docs.astral.sh/uv/), Python 3.14 (`uv python install 3.14`), Docker ; VS Code avec les
 extensions Python et Jupyter pour les notebooks.
 
 ```shell
@@ -32,6 +32,10 @@ uv run alembic upgrade head           # schémas bronze, silver et gold
 
 Les bibliothèques de modélisation (scikit-learn, XGBoost, Optuna, SHAP, CodeCarbon, MLflow, matplotlib) forment le
 groupe `ml`, installé par défaut ; `uv sync --group ml` le réinstalle après un `uv sync --no-default-groups`.
+
+Le Deep Learning (TensorFlow, Albumentations, OpenCV, scikit-image, Pillow) forme le groupe `dl`, non installé par
+défaut car volumineux : `uv sync --group dl`. Un `uv sync` sans `--group dl` le désinstalle. Le projet reste en
+Python 3.14 tant que TensorFlow ne publie pas de version pour 3.15.
 
 ## Utilisation
 
@@ -176,9 +180,11 @@ mlflow.db, mlruns/      suivi MLflow : runs et modèles enregistrés (non versio
 | `codecarbon` (ml) | Énergie et CO₂ de l'entraînement |
 | `mlflow` (ml) | Suivi des runs et registre des modèles |
 | `matplotlib` (ml) | Graphiques |
+| `tensorflow`, `albumentations`, `opencv-python-headless`, `scikit-image`, `pillow` (dl) | Deep Learning sur images |
 | `pytest`, `ruff`, `ipykernel` (dev) | Tests, lint, notebooks |
 
-(ml) : groupe de dépendances `ml`, (dev) : groupe `dev`, tous deux installés par `uv sync`.
+(ml) : groupe de dépendances `ml`, (dev) : groupe `dev`, tous deux installés par `uv sync` ; (dl) : groupe `dl`,
+installé par `uv sync --group dl`.
 
 ## Contribution
 

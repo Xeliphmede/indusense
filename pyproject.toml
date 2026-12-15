@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Tanai Hopuetai", email = "tanai.hopuetai@infologis.fr" }
 ]
-requires-python = ">=3.15"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "alembic>=1.20.1",
     "huggingface-hub>=2.6.0",
@@ -32,6 +32,13 @@ dev = [
     "ipykernel>=7.4.0",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
+]
+dl = [
+    "albumentations>=2.0.8",
+    "opencv-python-headless>=5.1.0.95",
+    "pillow>=13.0.0",
+    "scikit-image>=0.26.0",
+    "tensorflow>=2.22.0",
 ]
 # Maintenance prédictive (src/indusense/maintenance, scripts/run_maintenance_*.py) : uv sync --group ml
 ml = [

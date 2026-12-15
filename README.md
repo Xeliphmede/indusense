@@ -107,7 +107,9 @@ uv run python scripts/download_data.py --mvtec      # catégorie metal_nut dans 
 ```
 
 `tp_deep_learning.ipynb` charge les images en 256×256, les normalise dans `[0, 1]` et réserve 20 % des saines pour la
-validation (`src/indusense/vision/dataset.py`).
+validation (`src/indusense/vision/dataset.py`), puis augmente les saines d'entraînement avec Albumentations
+(`src/indusense/vision/augment.py`) : rotation légère, translation, échelle, éclairage ; pas de retournement, de
+changement de teinte, de déformation ni de flou, qui imiteraient les défauts. Figures dans `reports/figures/vision/`.
 
 Chaque commande a un code de sortie 1 en cas d'erreur. Le pipeline ne migre jamais la base : si les contrats ne
 correspondent plus au schéma, il le signale et s'arrête.
@@ -127,7 +129,7 @@ de base aux contrats bronze. Les rapports d'exécution sont dans `artifacts/inge
 | `feature-importance.ipynb` | Importance interne et par permutation des trois modèles, par famille de capteurs |
 | `empreinte-carbone.ipynb` | Énergie et CO₂ de l'entraînement et de l'inférence (CodeCarbon) |
 | `explicabilite-shap.ipynb` | Historique : SHAP sur la régression logistique 12-36 h, modèle abandonné |
-| `tp_deep_learning.ipynb` | B6 : images MVTec AD `metal_nut` chargées, redimensionnées, normalisées, validation réservée |
+| `tp_deep_learning.ipynb` | B6 : images MVTec AD `metal_nut` chargées, normalisées, validation réservée ; augmentation Albumentations retenue et écartée |
 | `02_optimisation_explicabilite.ipynb` | B7 : Optuna avec élagage, étude lourde contre frugale, SHAP et types d'alerte, cartographie vers `src/`, arbitrage et recommandation |
 
 Les notebooks de modélisation importent leurs calculs de `src/indusense/maintenance/` et ne gardent que
@@ -162,7 +164,7 @@ src/indusense/
   silver/               typage, dédoublonnage, fidélité, rapports   (docs/silver.md)
   gold/                 cibles, découpage, scaling, variables       (docs/gold.md)
   maintenance/          maintenance prédictive : data, model, train, tune, carbon, explain, evaluate, predict
-  vision/               défauts visuels MVTec AD : dataset (chargement, normalisation, split, masques)
+  vision/               défauts visuels MVTec AD : dataset (chargement, normalisation, split, masques), augment
   config.py             chemins (models/, reports/), graine, pays CodeCarbon, source du gold, MLflow
   pipeline.py, cli.py, settings.py
 scripts/                run_maintenance_pipeline.py (chaîne complète), run_maintenance_predict.py (alertes),

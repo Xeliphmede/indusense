@@ -99,6 +99,16 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db    # puis ouvrir http:/
   métriques (`val_*`, `test_*`, `stage_*` pour la durée, l'énergie et le CO₂), ses artefacts (`reports/`,
   `figures/`, `model/`) ; onglet *Models* → `indusense-panne-24h` et ses versions.
 
+### Vision : images MVTec AD (B6)
+
+```shell
+uv sync --group dl                                  # TensorFlow, Albumentations, OpenCV, scikit-image, Pillow
+uv run python scripts/download_data.py --mvtec      # catégorie metal_nut dans datas/mvtec/ (~165 Mo, non versionné)
+```
+
+`tp_deep_learning.ipynb` charge les images en 256×256, les normalise dans `[0, 1]` et réserve 20 % des saines pour la
+validation (`src/indusense/vision/dataset.py`).
+
 Chaque commande a un code de sortie 1 en cas d'erreur. Le pipeline ne migre jamais la base : si les contrats ne
 correspondent plus au schéma, il le signale et s'arrête.
 
@@ -117,6 +127,7 @@ de base aux contrats bronze. Les rapports d'exécution sont dans `artifacts/inge
 | `feature-importance.ipynb` | Importance interne et par permutation des trois modèles, par famille de capteurs |
 | `empreinte-carbone.ipynb` | Énergie et CO₂ de l'entraînement et de l'inférence (CodeCarbon) |
 | `explicabilite-shap.ipynb` | Historique : SHAP sur la régression logistique 12-36 h, modèle abandonné |
+| `tp_deep_learning.ipynb` | B6 : images MVTec AD `metal_nut` chargées, redimensionnées, normalisées, validation réservée |
 | `02_optimisation_explicabilite.ipynb` | B7 : Optuna avec élagage, étude lourde contre frugale, SHAP et types d'alerte, cartographie vers `src/`, arbitrage et recommandation |
 
 Les notebooks de modélisation importent leurs calculs de `src/indusense/maintenance/` et ne gardent que
@@ -143,7 +154,7 @@ bout sur un petit gold synthétique.
 ## Structure
 
 ```text
-datas/                  sources : telemetry.csv, releves_incidents.csv, machine.sql.txt
+datas/                  sources : telemetry.csv, releves_incidents.csv, machine.sql.txt ; mvtec/ : images (non versionnées)
 config/bronze/          contrats d'ingestion (un par table) ; config/schema/ : leur JSON Schema
 src/indusense/
   reading.py, inference.py, stats.py, sql.py, profile.py, card.py   carte d'identité
@@ -151,9 +162,11 @@ src/indusense/
   silver/               typage, dédoublonnage, fidélité, rapports   (docs/silver.md)
   gold/                 cibles, découpage, scaling, variables       (docs/gold.md)
   maintenance/          maintenance prédictive : data, model, train, tune, carbon, explain, evaluate, predict
+  vision/               défauts visuels MVTec AD : dataset (chargement, normalisation, split, masques)
   config.py             chemins (models/, reports/), graine, pays CodeCarbon, source du gold, MLflow
   pipeline.py, cli.py, settings.py
-scripts/                run_maintenance_pipeline.py (chaîne complète), run_maintenance_predict.py (alertes)
+scripts/                run_maintenance_pipeline.py (chaîne complète), run_maintenance_predict.py (alertes),
+                        download_data.py (images MVTec AD)
 migrations/             migrations Alembic des schémas bronze, silver et gold
 docs/                   documentation des couches, ADR, supports de cours
 tests/                  tests pytest

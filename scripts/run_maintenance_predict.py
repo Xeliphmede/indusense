@@ -43,7 +43,12 @@ def main(argv: list[str] | None = None) -> int:
         mlflow.set_tracking_uri(args.tracking_uri)
         model, metadata = load_model(args.model_uri)
     else:
-        model, metadata = load_local_model(model_path(args.model, args.horizon))
+        try:
+            model, metadata = load_local_model(model_path(args.model, args.horizon))
+        except FileNotFoundError as error:
+            print(f"{error} ; lancer d'abord scripts/run_maintenance_pipeline.py --model {args.model} "
+                  f"--horizon {args.horizon}", file=sys.stderr)
+            return 1
     df = load_gold(args.gold)
     if args.split != "all":
         df = df[df["split_set"] == args.split]

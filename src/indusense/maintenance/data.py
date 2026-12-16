@@ -13,11 +13,34 @@ from indusense import config
 
 IDENTIFIERS = ["machine_id_std", "window_start", "window_end", "split_set"]
 SPLITS = ["train", "validation", "test"]
+REQUIRED = ["machine_id_std", "window_start", "split_set", "incident_count_1h"]  # cible et découpage
 
 
 def load_gold(url: str | None = None) -> pd.DataFrame:
     """Charge le gold dataset (défaut : `config.GOLD_URL`), trié par machine puis par temps."""
     return pd.read_parquet(url or config.GOLD_URL).sort_values(["machine_id_std", "window_start"], ignore_index=True)
+
+
+def check_gold(df: pd.DataFrame) -> list[str]:
+    """Contrôles avant entraînement, sur un gold trié par `load_gold`. Renvoie les problèmes, liste vide si tout va bien.
+
+    La cible compte des lignes (`incident_between`) : une heure manquante ou en double la fausserait sans erreur
+    visible. Les parties doivent aussi se suivre dans le temps, sinon le modèle apprend du futur."""
+    missing = [c for c in REQUIRED if c not in df.columns]
+    if missing:
+        return [f"colonnes absentes : {', '.join(missing)}"]
+    problems = []
+    if duplicates := int(df.duplicated(["machine_id_std", "window_start"]).sum()):
+        problems.append(f"{duplicates} heure(s) en double pour une même machine")
+    steps = df.groupby("machine_id_std", observed=True)["window_start"].diff().dropna()
+    if gaps := int((steps > pd.Timedelta(hours=1)).sum()):
+        problems.append(f"{gaps} trou(s) dans les heures des machines")
+    periods = df.groupby("split_set", observed=True)["window_start"].agg(["min", "max"])
+    if absent := [name for name in SPLITS if name not in periods.index]:
+        return [*problems, f"parties absentes de split_set : {', '.join(absent)}"]
+    problems += [f"{after} commence avant la fin de {before}" for before, after in pairwise(SPLITS)
+                 if periods.loc[after, "min"] <= periods.loc[before, "max"]]
+    return problems
 
 
 def feature_columns(df: pd.DataFrame) -> list[str]:

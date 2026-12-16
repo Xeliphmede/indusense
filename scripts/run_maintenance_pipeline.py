@@ -21,6 +21,8 @@ import logging
 import os
 import shutil
 import sys
+import tempfile
+from pathlib import Path
 
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
@@ -52,6 +54,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.quick:
         args.n_trials, args.folds = 2, 2
+    for name in ("horizon", "n_trials", "folds"):
+        if getattr(args, name) < 1:
+            parser.error(f"--{name.replace('_', '-')} doit valoir au moins 1")
     return args
 
 
@@ -74,13 +79,13 @@ def main(argv: list[str] | None = None) -> int:
 
     from indusense.maintenance import evaluate, explain, tune
     from indusense.maintenance.carbon import measure, stage_table
-    from indusense.maintenance.data import load_gold, prepare
+    from indusense.maintenance.data import check_gold, load_gold, prepare
     from indusense.maintenance.model import DEFAULTS, LABELS
     from indusense.maintenance.train import fit, model_path, save_model
 
     h, kind, seed, carbon = args.horizon, args.model, config.RANDOM_SEED, not args.no_carbon
-    reports = reset(config.REPORTS_DIR / "maintenance" / f"{h}h")
-    figures = reset(config.FIGURES_DIR / "maintenance" / f"{h}h")
+    reports = config.REPORTS_DIR / "maintenance" / f"{h}h"
+    figures = config.FIGURES_DIR / "maintenance" / f"{h}h"
     stages: dict[str, dict] = {}
 
     def step(name: str):
@@ -94,9 +99,22 @@ def main(argv: list[str] | None = None) -> int:
         return fit(model_kind, data.X("train"), data.y("train"), data.X("validation"), data.y("validation"),
                    seed=seed, **params)
 
-    # 1. Données
-    with step("data") as stages["data"]:
-        data = prepare(load_gold(args.gold), h)
+    # 1. Données : lues et contrôlées avant d'effacer les résultats précédents
+    with tempfile.TemporaryDirectory() as tmp:  # mesure CodeCarbon écrite à part en attendant
+        with measure("data", carbon, Path(tmp) if carbon else None) as stages["data"]:
+            try:
+                gold = load_gold(args.gold)
+            except (OSError, ValueError, KeyError) as error:  # absent, réseau coupé, pas un parquet, colonne absente
+                print(f"Gold illisible ({args.gold}) : {error}", file=sys.stderr)
+                return 1
+            if problems := check_gold(gold):
+                print(f"Gold refusé ({args.gold}) :", *problems, sep="\n  - ", file=sys.stderr)
+                return 1
+            data = prepare(gold, h)
+        reset(reports)
+        reset(figures)
+        for file in Path(tmp).iterdir():
+            shutil.move(file, reports / file.name)
 
     # 2. Entraînement aux réglages de départ : le modèle retenu et ses deux baselines
     models = {}

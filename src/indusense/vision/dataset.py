@@ -5,6 +5,7 @@ Structure d'une catégorie (`config.MVTEC_DIR / <catégorie>`) :
 Seules des saines servent à l'entraînement : une fraction est réservée à la validation (calibrage du seuil).
 """
 
+import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -64,6 +65,22 @@ def _images(folder: Path) -> list[Path]:
 def mask_path(root: Path, image: Path) -> Path:
     """Masque d'une image de test défectueuse : `ground_truth/<défaut>/<nom>_mask.png`."""
     return root / "ground_truth" / image.parent.name / f"{image.stem}_mask.png"
+
+
+def check(root: Path) -> list[str]:
+    """Contrôles avant entraînement : images présentes, masque pour chaque défaut, aucune image de test déjà vue à
+    l'entraînement (contenu identique). Renvoie la liste des problèmes, vide si tout va bien."""
+    train, good = _images(root / "train" / GOOD), _images(root / "test" / GOOD)
+    kinds = defect_types(root) if (root / "test").is_dir() else []
+    defects = [p for kind in kinds for p in _images(root / "test" / kind)]
+    problems = [f"aucune image {name}" for name, paths in [("saine d'entraînement", train), ("saine de test", good),
+                                                           ("défectueuse de test", defects)] if not paths]
+    problems += [f"masque absent : {mask_path(root, p).relative_to(root)}" for p in defects
+                 if not mask_path(root, p).is_file()]
+    seen = {hashlib.sha256(p.read_bytes()).hexdigest() for p in train}
+    problems += [f"image de test déjà dans l'entraînement : {p.relative_to(root)}" for p in good + defects
+                 if hashlib.sha256(p.read_bytes()).hexdigest() in seen]
+    return problems
 
 
 def split_train_val(paths: list[Path], val_fraction: float, seed: int) -> tuple[list[Path], list[Path]]:

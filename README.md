@@ -128,6 +128,36 @@ l'auto-encodeur). Les poids ImageNet (95 Mo) sont téléchargés au premier appe
 Le notebook complet s'exécute en 18 minutes environ sur CPU (24 cœurs). Auto-encodeur et seuil dans
 `models/vision_autoencoder_metal_nut.*`, runs MLflow dans l'expérience `indusense-vision`.
 
+#### Pipeline en une commande
+
+```shell
+uv run --group dl python scripts/run_vision_pipeline.py                      # PatchCore retenu, auto-encodeur comparé (~4 min)
+uv run --group dl python scripts/run_vision_pipeline.py --only               # PatchCore seul (~1 min)
+uv run --group dl python scripts/run_vision_pipeline.py --quick --no-mlflow  # vérification rapide, sorties à part
+uv run --group dl python scripts/run_vision_predict.py dossier/ photo.png    # contrôle de nouvelles photos
+```
+
+Raccourcis : `make vision` et `make vision-predict IMAGES="dossier/"`. `scripts/run_vision_pipeline.py` :
+
+1. télécharge les images si besoin et les contrôle : un masque par défaut, aucune image de test déjà vue à
+   l'entraînement. Au moindre problème, il s'arrête sans toucher aux résultats précédents ;
+2. entraîne PatchCore et l'auto-encodeur sur les seules saines, et fixe le seuil de chacun sur la validation
+   (`--percentile 99`) ;
+3. les évalue sur le test et écrit les tableaux dans `reports/vision/` (`comparison.csv`, `by_defect.csv`,
+   `thresholds.csv`, `test_scores.csv`, `stages.csv`, `metrics.json`) et les figures dans
+   `reports/figures/vision/pipeline/` ;
+4. sauvegarde le modèle retenu (`--model`, PatchCore par défaut) dans `models/vision_<modèle>_metal_nut.*`, le relit et
+   vérifie qu'il redonne les mêmes scores ;
+5. sauf `--no-mlflow`, crée un run dans l'expérience `indusense-vision` et enregistre le modèle
+   (`indusense-defauts-visuels`) ; un modèle identique ne crée pas de nouvelle version.
+
+Le modèle retenu est un choix explicite, pas le meilleur score du test : la validation ne contient aucun défaut, et choisir
+sur le test fausserait son résultat.
+
+`scripts/run_vision_predict.py` écrit dans `reports/predictions/vision_<horodatage>/` un fichier `alertes.csv` (statut,
+score, zone la plus suspecte en pixels) et une heatmap par alerte. Une photo illisible est signalée sans arrêter les autres.
+Les photos doivent ressembler à celles de l'entraînement : même pièce, même cadrage, même éclairage.
+
 Chaque commande a un code de sortie 1 en cas d'erreur. Le pipeline ne migre jamais la base : si les contrats ne
 correspondent plus au schéma, il le signale et s'arrête.
 
@@ -183,19 +213,21 @@ src/indusense/
   maintenance/          maintenance prédictive : data, model, train, tune, carbon, explain, evaluate, predict
   vision/               défauts visuels MVTec AD : dataset (chargement, normalisation, split, masques), augment,
                         model (auto-encodeur), train (entraînement, MLflow), anomaly (score, seuil, métriques, heatmaps),
-                        patchcore (mémoire de zones saines, ResNet50)
+                        patchcore (mémoire de zones saines, ResNet50), detector (modèle + seuil : entraîner, sauver, prédire),
+                        serving (enveloppe MLflow du détecteur)
   config.py             chemins (models/, reports/), graine, pays CodeCarbon, source du gold, MLflow
   pipeline.py, cli.py, settings.py
 scripts/                run_maintenance_pipeline.py (chaîne complète), run_maintenance_predict.py (alertes),
+                        run_vision_pipeline.py (défauts visuels, chaîne complète), run_vision_predict.py (photos),
                         download_data.py (images MVTec AD)
 migrations/             migrations Alembic des schémas bronze, silver et gold
 docs/                   documentation des couches, ADR, supports de cours
 tests/                  tests pytest
-Makefile                raccourcis : install, lint, test, check, pipeline, tune, predict, mlflow
+Makefile                raccourcis : install, lint, test, check, pipeline, tune, predict, vision, vision-predict, mlflow
 .github/workflows/      CI : ruff et pytest
 *.ipynb                 notebooks
 artifacts/              cartes et rapports d'ingestion générés (non versionnés)
-models/, reports/       modèle de maintenance, rapports, figures et prédictions (non versionnés)
+models/, reports/       modèles de maintenance et de vision, rapports, figures et prédictions (non versionnés)
 mlflow.db, mlruns/      suivi MLflow : runs et modèles enregistrés (non versionnés)
 ```
 

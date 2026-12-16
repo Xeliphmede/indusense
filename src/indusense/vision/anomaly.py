@@ -181,3 +181,18 @@ def comparison_figure(data: MVTecData, maps: dict[str, np.ndarray], scores: dict
         ax.set_title(title, fontsize=9)
     fig.tight_layout()
     return fig
+
+
+def alert_figure(image: np.ndarray, error_map: np.ndarray, score: float, threshold: float) -> plt.Figure:
+    """Une photo en alerte et sa heatmap, la zone la plus suspecte entourée sur la photo."""
+    fig, axes = plt.subplots(1, 2, figsize=(7, 3.7))
+    y, x = np.unravel_index(error_map.argmax(), error_map.shape)
+    axes[0].imshow(image)
+    axes[0].add_patch(plt.Circle((x, y), image.shape[0] * 0.08, fill=False, color="#ff5a36", lw=2))
+    axes[1].imshow(error_map, cmap="magma")
+    for ax, title in zip(axes, ["photo, zone la plus suspecte", "heatmap (clair = suspect)"], strict=True):
+        ax.set_title(title, fontsize=9)
+        ax.axis("off")
+    fig.suptitle(f"score {score:.3g}, seuil {threshold:.3g}", fontsize=10)
+    fig.tight_layout()
+    return fig

@@ -16,6 +16,9 @@ La démarche d'ensemble, de la définition de la cible au modèle, est résumée
 [`docs/procedure.md`](docs/procedure.md). Les décisions d'architecture sont dans [`docs/adr/`](docs/adr/) :
 définition de la cible (001), doctrine bronze (002), fuseau horaire (003), dédoublonnage silver (004).
 
+Le modèle retenu, ses usages, ses résultats et ses limites sont décrits dans sa
+[model card](docs/model_cards/xgboost_24h.md), au format Hugging Face.
+
 ## Installation
 
 Prérequis : [uv](https://docs.astral.sh/uv/), Python 3.14 (`uv python install 3.14`), Docker ; VS Code avec les

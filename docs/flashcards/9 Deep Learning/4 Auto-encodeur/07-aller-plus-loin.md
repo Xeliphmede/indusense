@@ -3,23 +3,25 @@ tags: [auto-encodeur, variantes]
 ---
 # Variantes et état de l'art
 
-- Que fait un auto-encodeur **débruitant** (DAE) ? :: Il reçoit une entrée bruitée et apprend à reconstruire l'entrée propre.
-- Quelle est la particularité d'un auto-encodeur **variationnel** (VAE) ? :: Son code est une **distribution** : on peut générer de nouveaux exemples.
-- À quelle méthode équivaut un auto-encodeur **linéaire** entraîné en MSE ? :: À l'**ACP** (il retrouve le même sous-espace).
-- Que fait un auto-encodeur **parcimonieux** (*sparse*) ? :: Il force la plupart des neurones du code à rester éteints : ses features sont plus interprétables.
+- Que fait un auto-encodeur **débruitant** (DAE) ? :: Il reçoit une entrée bruitée et apprend à reconstruire l'entrée propre. ^iyxeh5fey
+- Quelle est la particularité d'un auto-encodeur **variationnel** (VAE) ? :: L'encodeur produit une **distribution** (moyenne et variance), pas un point : on peut y tirer des codes pour générer de nouveaux exemples. ^hreei4pbi
+- À quelle méthode équivaut un auto-encodeur **linéaire** entraîné en MSE ? :: À l'**ACP** : sur des données centrées, il trouve le même sous-espace. ^x4wrybtdu
+- Que fait un auto-encodeur **parcimonieux** (*sparse*) ? :: Une pénalité force la plupart des neurones du code à rester proches de 0 : chaque exemple n'en active que quelques-uns. ^adh2irt2u
 
 ***
 
-Quelles méthodes font mieux que l'auto-encodeur sur MVTec AD, et sur quoi reposent-elles ?
+Quelles méthodes font souvent mieux que l'auto-encodeur pour détecter des **anomalies visuelles**, et sur quoi reposent-elles ?
 ::
-**PatchCore**, **PaDiM**, **SPADE** : elles comparent des **features de réseaux pré-entraînés** à celles des pièces saines.
+**PatchCore**, **PaDiM**, **SPADE** : elles comparent les **features d'un réseau pré-entraîné** à celles d'images normales.
 
-Souvent plus de 98 % d'AUROC image.
+Elles ne demandent pas d'entraîner un réseau à reconstruire l'image.
+^ma8aqccz8
 
 ***
 
-Citer trois pistes pour **améliorer** l'auto-encodeur du TP.
+Citer trois pistes pour **améliorer** un auto-encodeur qui détecte mal les anomalies.
 ::
 - Resserrer le goulot
 - Passer la perte en SSIM
 - Entraîner en débruitage (DAE)
+^ivqwb4wp7

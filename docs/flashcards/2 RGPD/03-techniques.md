@@ -3,17 +3,20 @@ tags: [sprint-1, rgpd, anonymisation]
 ---
 # Protéger les données
 
-- **Anonymisation** ::: Transformation irréversible : plus personne ne peut être identifié, et le RGPD ne s'applique plus.
-- **Pseudonymisation** ::: Remplacer les identifiants par des pseudonymes. C'est réversible avec une clé : le RGPD s'applique toujours.
-- Hacher un badge avec un **sel secret**, est-ce anonymiser ? :: Non, c'est **pseudonymiser** : avec le sel, on peut refaire le lien avec la personne.
-- Pourquoi ajouter un **sel** au hachage d'un nom ? :: Sans sel, il suffit de hacher une liste de noms connus pour retrouver la personne.
-- Où garder le **sel** de pseudonymisation ? :: Hors du dépôt Git, comme tout secret (par exemple dans un fichier `.env` ignoré).
-- **Privacy by design** ::: Intégrer la protection des données personnelles dès la conception du système.
-- **Données synthétiques** ::: Des données artificielles qui imitent les propriétés statistiques des vraies.
-- **Confidentialité différentielle** ::: Ajouter un bruit contrôlé pour que la présence d'une personne ne change presque pas le résultat.
+- **Anonymisation** ::: Transformation irréversible : la personne n'est plus identifiable par aucun moyen raisonnable, et le RGPD ne s'applique plus. ^x3xd29tkw
+- **Pseudonymisation** ::: Remplacer les identifiants pour qu'on ne puisse plus relier les données à une personne sans une information gardée à part. Le RGPD s'applique toujours. ^agutywavg
+- Hacher un identifiant avec un **sel secret**, est-ce anonymiser ? :: Non, c'est **pseudonymiser** : qui détient le sel peut recalculer les empreintes et refaire le lien avec la personne. ^pi7h8dfmt
+- Pourquoi ajouter un **sel secret** au hachage d'un nom ? :: Sans lui, il suffit de hacher une liste de noms connus et de comparer les empreintes (attaque par dictionnaire). ^hn2qcqnqy
+- Où garder le **sel secret** de pseudonymisation ? :: Hors du dépôt Git et séparé des données : variable d'environnement ou gestionnaire de secrets. ^in9r9ekeg
+- **Privacy by design** ::: Intégrer la protection des données personnelles dès la conception du système, et non après coup. ^uhtt557jc
+- **Données synthétiques** ::: Des données artificielles qui imitent les propriétés statistiques des vraies. ^ni3wgb45s
+- **Confidentialité différentielle** ::: Ajouter un bruit aléatoire calibré pour que la présence ou l'absence d'une personne ne change presque pas le résultat. ^htjgn5u2k
 
 ***
 
-À quelle étape **pseudonymiser**, dans un pipeline Bronze → Silver → Gold ?
+À quelle étape d'un pipeline de données faut-il **pseudonymiser** ?
 ::
-**Dès l'entrée, en Bronze** : la valeur d'origine n'est jamais écrite en base.
+**Le plus tôt possible, dès l'ingestion** : la valeur d'origine n'est alors jamais stockée.
+
+C'est une exception assumée à la règle d'un Bronze « intact ».
+^rwam5bkzz

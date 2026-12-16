@@ -85,9 +85,9 @@ def history_figure(histories: dict[str, dict[str, list[float]]]) -> plt.Figure:
 
 # --- Sauvegarde et MLflow ----------------------------------------------------------------------------------------
 
-def model_path(category: str = CATEGORY) -> Path:
-    """Chemin, sans extension, du modèle sauvegardé : `models/vision_autoencoder_<catégorie>`."""
-    return config.MODELS_DIR / f"vision_autoencoder_{category}"
+def model_path(category: str = CATEGORY, kind: str = "autoencoder") -> Path:
+    """Chemin, sans extension, du modèle sauvegardé : `models/vision_<modèle>_<catégorie>`."""
+    return config.MODELS_DIR / f"vision_{kind}_{category}"
 
 
 def save_model(model: keras.Model, metadata: dict, path: Path | None = None) -> list[Path]:
@@ -109,9 +109,10 @@ def load_model(path: Path | None = None) -> tuple[keras.Model, dict]:
 
 def log_run(run_name: str, params: dict, metrics: dict, model: keras.Model | None = None,
             history: dict[str, list[float]] | None = None, files: list[Path] = (),
-            tracking_uri: str | None = None) -> str:
-    """Un run MLflow : réglages, métriques finales, fichiers ; pour un auto-encodeur, aussi son architecture (`model`)
-    et ses pertes par époque (`history`). Renvoie l'id du run."""
+            tracking_uri: str | None = None, artifact_dirs: dict[str, Path] | None = None) -> str:
+    """Un run MLflow : réglages, métriques finales, fichiers, contenu de chaque dossier de `artifact_dirs` (nom dans
+    MLflow → dossier local) ; pour un auto-encodeur, aussi son architecture (`model`) et ses pertes par époque
+    (`history`). Renvoie l'id du run."""
     if model is not None:
         neck = bottleneck(model)
         params = params | {"n_params": model.count_params(), "latent_shape": str(neck["shape"]),
@@ -126,4 +127,6 @@ def log_run(run_name: str, params: dict, metrics: dict, model: keras.Model | Non
         mlflow.log_metrics({k: float(v) for k, v in metrics.items()})
         for file in files:
             mlflow.log_artifact(str(file))
+        for name, folder in (artifact_dirs or {}).items():
+            mlflow.log_artifacts(str(folder), artifact_path=name)
     return run.info.run_id

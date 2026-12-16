@@ -25,3 +25,6 @@ reports/
 
 # Images MVTec AD (licence CC BY-NC-SA, ~160 Mo) : non versionnées
 datas/mvtec/
+
+# Hammerhead : progression de révision des flashcards (docs/flashcards)
+.hammerhead/

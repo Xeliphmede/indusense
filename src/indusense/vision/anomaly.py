@@ -158,3 +158,26 @@ def heatmap_figure(data: MVTecData, reconstructions: np.ndarray, maps: np.ndarra
         ax.set_title(title, fontsize=9)
     fig.tight_layout()
     return fig
+
+
+def comparison_figure(data: MVTecData, maps: dict[str, np.ndarray], scores: dict[str, np.ndarray],
+                      thresholds: dict[str, float], indices: list[int]) -> plt.Figure:
+    """Une ligne par image de test : original | heatmap de chaque méthode | masque. Chaque méthode a sa propre échelle
+    de couleur (leurs unités diffèrent), la même pour toutes ses images."""
+    fig, axes = plt.subplots(len(indices), len(maps) + 2, squeeze=False,
+                             figsize=(2.3 * (len(maps) + 2), 2.35 * len(indices)))
+    limits = {name: np.percentile(m, [1, 99.9]) for name, m in maps.items()}
+    for row, i in zip(axes, indices, strict=True):
+        row[0].imshow(data.x_test[i])
+        row[0].set_ylabel(data.defect_test[i], fontsize=10, color=_title_color(data.defect_test[i]))
+        for ax, (name, m) in zip(row[1:-1], maps.items(), strict=True):
+            ax.imshow(m[i], cmap="magma", vmin=limits[name][0], vmax=limits[name][1])
+            decision = "alerte" if scores[name][i] > thresholds[name] else "pas d'alerte"
+            ax.set_xlabel(f"{scores[name][i]:.3g} (seuil {thresholds[name]:.3g}) : {decision}", fontsize=8)
+        row[-1].imshow(data.masks_test[i], cmap="gray", vmin=0, vmax=1)
+        for ax in row:
+            ax.set(xticks=[], yticks=[])
+    for ax, title in zip(axes[0], ["original", *maps, "masque ground-truth"], strict=True):
+        ax.set_title(title, fontsize=9)
+    fig.tight_layout()
+    return fig

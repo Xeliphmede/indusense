@@ -84,8 +84,8 @@ def test_log_run(tmp_path, monkeypatch):
     uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
     previous = mlflow.get_tracking_uri()
     try:
-        run_id = train.log_run("essai", build_autoencoder(size=SIZE), {"loss": [0.2, 0.1], "val_loss": [0.3, 0.2]},
-                               {"loss_name": "mse"}, {"test_auroc": 0.7}, tracking_uri=uri)
+        run_id = train.log_run("essai", {"loss_name": "mse"}, {"test_auroc": 0.7}, build_autoencoder(size=SIZE),
+                               {"loss": [0.2, 0.1], "val_loss": [0.3, 0.2]}, tracking_uri=uri)
         run = mlflow.get_run(run_id)
         assert run.data.params["compression_ratio"] == "1.5" and run.data.metrics["test_auroc"] == 0.7
         assert [m.value for m in mlflow.MlflowClient().get_metric_history(run_id, "val_loss")] == [0.3, 0.2]
@@ -148,5 +148,7 @@ def test_figures(data, maps):
     assert len(anomaly.heatmap_figure(data, data.x_test, maps, scores, 0.1, [0, 4]).axes) == 8
     assert len(anomaly.reconstruction_figure(data, {"modèle": data.x_test}, [0, 4, 6]).axes) == 6
     assert len(anomaly.histogram_figure(data.y_test, {"a": scores, "b": scores}, {"a": 0.1, "b": 0.1}).axes) == 2
+    two = {"a": maps, "b": maps}
+    assert len(anomaly.comparison_figure(data, two, dict.fromkeys(two, scores), dict.fromkeys(two, 0.1), [0, 4]).axes) == 8
     assert anomaly.confusion_figure(data.y_test, scores, 0.1).axes
     assert len(train.history_figure({"a": {"loss": [2, 1], "val_loss": [2, 1]}}).axes) == 1

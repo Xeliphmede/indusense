@@ -115,7 +115,14 @@ Un auto-encodeur (3 convolutions, 3 déconvolutions) apprend ensuite à reconstr
 reconstruction supérieure au 99ᵉ centile de la validation déclenche une alerte. Avec un goulot serré (÷ 1 536), l'AUROC
 image est de 0,64 : les pièces retournées sont détectées (19 sur 23), les taches et les rayures presque jamais. Avec un
 goulot large (÷ 1,5), le modèle recopie les défauts (AUROC 0,31). C'est une référence pédagogique, pas un contrôle
-qualité utilisable. Le notebook complet s'exécute en 17 minutes environ sur CPU (24 cœurs). Modèle et seuil dans
+qualité utilisable.
+
+À titre de comparaison, PatchCore (`src/indusense/vision/patchcore.py`, version simplifiée) compare chaque zone de la
+pièce à une mémoire de zones saines décrites par un ResNet50 pré-entraîné. Sur les mêmes images et avec la même règle de
+seuil : AUROC image de 0,996, 91 défauts trouvés sur 93 (26 pour l'auto-encodeur), 2 fausses alertes sur 22 saines (0 pour
+l'auto-encodeur). Les poids ImageNet (95 Mo) sont téléchargés au premier appel, dans `~/.keras/models/`.
+
+Le notebook complet s'exécute en 18 minutes environ sur CPU (24 cœurs). Auto-encodeur et seuil dans
 `models/vision_autoencoder_metal_nut.*`, runs MLflow dans l'expérience `indusense-vision`.
 
 Chaque commande a un code de sortie 1 en cas d'erreur. Le pipeline ne migre jamais la base : si les contrats ne
@@ -136,7 +143,7 @@ de base aux contrats bronze. Les rapports d'exécution sont dans `artifacts/inge
 | `feature-importance.ipynb` | Importance interne et par permutation des trois modèles, par famille de capteurs |
 | `empreinte-carbone.ipynb` | Énergie et CO₂ de l'entraînement et de l'inférence (CodeCarbon) |
 | `explicabilite-shap.ipynb` | Historique : SHAP sur la régression logistique 12-36 h, modèle abandonné |
-| `tp_deep_learning.ipynb` | B6 : images MVTec AD `metal_nut` chargées, normalisées, validation réservée ; augmentation Albumentations retenue et écartée ; auto-encodeur, seuil, heatmaps, évaluation et analyse critique |
+| `tp_deep_learning.ipynb` | B6 : images MVTec AD `metal_nut` chargées, normalisées, validation réservée ; augmentation Albumentations retenue et écartée ; auto-encodeur, seuil, heatmaps, évaluation ; comparaison avec PatchCore et analyse critique |
 | `02_optimisation_explicabilite.ipynb` | B7 : Optuna avec élagage, étude lourde contre frugale, SHAP et types d'alerte, cartographie vers `src/`, arbitrage et recommandation |
 
 Les notebooks de modélisation importent leurs calculs de `src/indusense/maintenance/` et ne gardent que
@@ -172,7 +179,8 @@ src/indusense/
   gold/                 cibles, découpage, scaling, variables       (docs/gold.md)
   maintenance/          maintenance prédictive : data, model, train, tune, carbon, explain, evaluate, predict
   vision/               défauts visuels MVTec AD : dataset (chargement, normalisation, split, masques), augment,
-                        model (auto-encodeur), train (entraînement, MLflow), anomaly (score, seuil, métriques, heatmaps)
+                        model (auto-encodeur), train (entraînement, MLflow), anomaly (score, seuil, métriques, heatmaps),
+                        patchcore (mémoire de zones saines, ResNet50)
   config.py             chemins (models/, reports/), graine, pays CodeCarbon, source du gold, MLflow
   pipeline.py, cli.py, settings.py
 scripts/                run_maintenance_pipeline.py (chaîne complète), run_maintenance_predict.py (alertes),

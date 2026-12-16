@@ -107,16 +107,20 @@ def load_model(path: Path | None = None) -> tuple[keras.Model, dict]:
             json.loads(path.with_suffix(".meta.json").read_text()))
 
 
-def log_run(run_name: str, model: keras.Model, history: dict[str, list[float]], params: dict, metrics: dict,
-            files: list[Path] = (), tracking_uri: str | None = None) -> str:
-    """Un run MLflow : réglages, architecture, pertes par époque, métriques finales, fichiers. Renvoie son id."""
-    neck = bottleneck(model)
+def log_run(run_name: str, params: dict, metrics: dict, model: keras.Model | None = None,
+            history: dict[str, list[float]] | None = None, files: list[Path] = (),
+            tracking_uri: str | None = None) -> str:
+    """Un run MLflow : réglages, métriques finales, fichiers ; pour un auto-encodeur, aussi son architecture (`model`)
+    et ses pertes par époque (`history`). Renvoie l'id du run."""
+    if model is not None:
+        neck = bottleneck(model)
+        params = params | {"n_params": model.count_params(), "latent_shape": str(neck["shape"]),
+                           "compression_ratio": round(neck["ratio"], 2)}
     experiment_id = use_experiment(tracking_uri, EXPERIMENT)
     with mlflow.start_run(experiment_id=experiment_id, run_name=run_name) as run:
         mlflow.set_tags({"git_revision": git_revision(), "category": CATEGORY})
-        mlflow.log_params(params | {"n_params": model.count_params(), "latent_shape": str(neck["shape"]),
-                                    "compression_ratio": round(neck["ratio"], 2)})
-        for name, values in history.items():
+        mlflow.log_params(params)
+        for name, values in (history or {}).items():
             for epoch, value in enumerate(values, start=1):
                 mlflow.log_metric(name, value, step=epoch)
         mlflow.log_metrics({k: float(v) for k, v in metrics.items()})

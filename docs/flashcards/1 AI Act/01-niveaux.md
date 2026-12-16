@@ -1,0 +1,27 @@
+---
+tags: [ai-act, niveaux]
+---
+# Les quatre niveaux
+
+- De quoi dépend le niveau de risque d'un système dans l'AI Act ? :: De son **usage**, pas de sa technologie.
+- **Risque inacceptable** : quelle conséquence ? :: L'usage est **interdit** (art. 5).
+- **Haut risque** : quelle conséquence ? :: L'usage est autorisé mais **encadré** : gestion des risques, documentation, contrôle humain, marquage CE…
+- **Risque limité** : quelle conséquence ? :: Une obligation de **transparence** (art. 50).
+- **Risque minimal** : quelle conséquence ? :: Aucune obligation propre. La maîtrise de l'IA par les équipes reste demandée.
+
+***
+
+Quelles questions poser, **dans l'ordre**, pour classer un système d'IA ?
+::
+0. Est-ce un système d'IA dans le champ du règlement ?
+1. Son usage est-il dans la liste de l'**art. 5** ? → interdit
+2. Produit réglementé (**Annexe I**) ou domaine de l'**Annexe III** ? → haut risque
+3. Dialogue avec des humains ou génère du contenu ? → risque limité
+4. Rien de tout ça → risque minimal
+
+***
+
+Quelles sont les **deux voies** vers le haut risque ?
+::
+- **Annexe I** : l'IA est un produit réglementé, ou son composant de sécurité, soumis à évaluation par un tiers
+- **Annexe III** : l'usage fait partie des 8 domaines listés (biométrie, emploi, éducation, justice…)

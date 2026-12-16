@@ -3,7 +3,8 @@
 import numpy as np
 import pandas as pd
 
-from indusense.maintenance.data import SENSORS, enriched_features, feature_columns, incident_between, time_series_folds
+from indusense.maintenance.data import (SENSORS, check_gold, enriched_features, feature_columns, incident_between,
+                                         time_series_folds)
 from indusense.maintenance.evaluate import LEAD_MAX
 
 
@@ -55,3 +56,26 @@ def test_enriched_features_only_look_at_the_past():
     changed = df.copy()
     changed.iloc[300:, 1:] += 100  # le futur change, le passé non
     pd.testing.assert_frame_equal(enriched_features(changed).iloc[:300], features.iloc[:300])
+
+
+def _gold() -> pd.DataFrame:
+    """Deux machines, 30 heures sans trou, trois parties qui se suivent."""
+    hours = pd.date_range("2026-01-01", periods=30, freq="h")
+    return pd.concat([pd.DataFrame({"machine_id_std": m, "window_start": hours, "incident_count_1h": 0,
+                                    "split_set": ["train"] * 15 + ["validation"] * 8 + ["test"] * 7})
+                      for m in ("A", "B")], ignore_index=True)
+
+
+def test_check_gold_accepts_a_clean_gold():
+    assert check_gold(_gold()) == []
+
+
+def test_check_gold_reports_what_would_silently_break_the_target():
+    gold = _gold()
+    assert check_gold(gold.drop(index=5)) == ["1 trou(s) dans les heures des machines"]
+    assert check_gold(pd.concat([gold, gold.iloc[[3]]]).sort_values(["machine_id_std", "window_start"])) == [
+        "1 heure(s) en double pour une même machine"]
+    assert check_gold(gold.drop(columns="split_set")) == ["colonnes absentes : split_set"]
+    assert check_gold(gold[gold["split_set"] != "test"]) == ["parties absentes de split_set : test"]
+    late = gold.assign(split_set=gold["split_set"].where(gold.index != 25, "train"))
+    assert "validation commence avant la fin de train" in check_gold(late)

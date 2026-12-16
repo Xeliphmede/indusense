@@ -129,6 +129,36 @@ def test_two_runs_give_the_same_results(gold_path, outputs):
     assert not (reports / "orphelin.csv").exists()
 
 
+def test_bad_gold_keeps_previous_results(gold_path, outputs, tmp_path, capsys):
+    """Gold introuvable ou incomplet : message clair, code 1, modèle et rapports précédents intacts."""
+    reports, _ = run(gold_path, outputs, "--no-mlflow")
+    before = {p.name: p.read_bytes() for p in [*reports.iterdir(), *(outputs / "models").iterdir()]}
+    broken = tmp_path / "troue.parquet"
+    pd.read_parquet(gold_path).drop(index=100).to_parquet(broken)
+    for path, message in [(tmp_path / "absent.parquet", "Gold illisible"), (broken, "1 trou(s)")]:
+        assert pipeline.main(["--gold", str(path), "--no-mlflow", "--no-carbon"]) == 1
+        assert message in capsys.readouterr().err
+    assert {p.name: p.read_bytes() for p in [*reports.iterdir(), *(outputs / "models").iterdir()]} == before
+
+
+def test_invalid_horizon_is_refused():
+    with pytest.raises(SystemExit):
+        pipeline.parse_args(["--horizon", "0"])
+
+
+def test_predict_without_model_explains_what_to_run(gold_path, outputs, capsys):
+    assert predict.main(["--gold", gold_path]) == 1
+    assert "run_maintenance_pipeline.py" in capsys.readouterr().err
+
+
+def test_predict_on_new_data_without_split(gold_path, outputs, tmp_path):
+    run(gold_path, outputs, "--no-mlflow")
+    fresh, output = tmp_path / "nouveau.parquet", tmp_path / "alertes.csv"
+    pd.read_parquet(gold_path).drop(columns="split_set").to_parquet(fresh)
+    assert predict.main(["--gold", str(fresh), "--split", "all", "--output", str(output)]) == 0
+    assert len(pd.read_csv(output))
+
+
 @pytest.mark.parametrize("kind", ["logreg", "random_forest"])
 def test_pipeline_keeps_a_baseline_when_asked(gold_path, outputs, kind):
     run(gold_path, outputs, "--no-mlflow", "--model", kind)

@@ -60,6 +60,8 @@ def save_model(model, kind: str, metadata: dict, path: Path) -> list[Path]:
 
 def load_local_model(path: Path):
     """Recharge un modèle écrit par `save_model` et ses métadonnées."""
+    if not path.with_suffix(".meta.json").is_file():
+        raise FileNotFoundError(f"modèle introuvable : {path}")
     metadata = json.loads(path.with_suffix(".meta.json").read_text())
     if metadata["kind"] == "xgboost":
         model = XGBClassifier()

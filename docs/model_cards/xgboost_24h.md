@@ -134,8 +134,10 @@ inspections. À trois conditions :
   mais ce n'est pas elle qu'il optimise.
 - **Choix appuyé en partie sur le test** : en validation, le critère métier ne départage pas les trois algorithmes. L'avance
   de XGBoost est à confirmer sur une nouvelle période.
-- **Deux variables au calcul non documenté** (`temp_zscore_machine`, `pressure_zscore_machine`) : si elles utilisent toute
-  l'histoire de la machine, elles voient le futur et les résultats sont trop optimistes.
+- **Seuil instable** : le critère F2 donne presque la même note (0,51 à 0,53 en validation) à tous les seuils entre 0,20 et
+  0,40. En ne changeant que la graine aléatoire (8 entraînements), le seuil choisi va de 0,26 à 0,38, et au test les pannes
+  anticipées vont de **72 % à 92 %**, pour 3,0 à 5,4 inspections par machine et par semaine. La qualité du classement, elle,
+  ne bouge presque pas (aire de 0,720 à 0,731). Le 79,7 % décrit donc **ce seuil**, pas une performance garantie.
 - **Un an de données** : les variations d'une année à l'autre sont inconnues.
 
 **Données personnelles** : aucune en entrée.
@@ -146,11 +148,12 @@ inspections. À trois conditions :
 2. **Traiter d'abord les alertes *rechute*.** Seules, elles anticipent 49 % des pannes (validation) pour environ une
    inspection par machine et par semaine.
 3. **Fixer le seuil avec l'atelier**, à partir du [tableau de compromis](#results) : combien d'inspections peut-on faire, et
-   combien coûte une panne manquée ?
+   combien coûte une panne manquée ? Le nombre d'inspections possible est un critère plus concret que le F2. Le
+   seuil est à recalculer à chaque réentraînement.
 4. **Suivre à part MACH-03, MACH-08 et MACH-13**, pour lesquelles l'alerte n'apporte presque rien.
 5. **Valider avec l'atelier la règle d'inspection** (pas de nouvelle inspection pendant 24 heures) : c'est une hypothèse.
 6. **Réévaluer à chaque nouvelle extraction** : nombre d'inspections, pannes anticipées, part de chaque type d'alerte.
-7. **Avant une version 2** : vérifier les deux variables douteuses, enrichir les variables capteurs, calibrer le score.
+7. **Avant une version 2** : enrichir les variables capteurs, calibrer le score.
 
 ## How to Get Started with the Model
 
@@ -262,7 +265,8 @@ par machine, le détail individuel reste fragile.
 - **Precision** : part des heures d'alerte suivies d'une panne. **Recall par heure** : part des heures à risque signalées.
 - **F2** : combine les deux en donnant plus de poids au Recall ; il a servi à fixer le seuil.
 
-**Seuil retenu : 0,322**, celui du meilleur F2 **sur la validation**. Définitions détaillées dans la
+**Seuil retenu : 0,322**, celui du meilleur F2 **sur la validation** ; ce choix est fragile (voir
+[les limites](#bias-risks-and-limitations)). Définitions détaillées dans la
 [synthèse](../synthese_modele_metrique.md#2-les-métriques).
 
 ### Results
@@ -393,7 +397,9 @@ Entraîné sous Python 3.15 avec XGBoost 3.4. Rechargé sous Python 3.14.4 et XG
 - [Datasheet du jeu de données](../datasheet.md)
 - Modèles écartés : [régression logistique 12-36 h](logistic_regression_12-36h.md), [XGBoost 12-36 h](xgboost_12-36h.md)
 - **Version** : registre MLflow local `indusense-panne-24h`, version 5, du 14/12/2026
-- **Fiche** : version 2, du 16/12/2026, au format Hugging Face ; elle remplace celle du 14/12/2026
+- **Fiche** : version 2.1, du 16/12/2026, au format Hugging Face ; elle remplace celle du 14/12/2026. La 2.1 ajoute
+  l'instabilité du seuil et lève le doute sur `temp_zscore_machine` et `pressure_zscore_machine` (pas de fuite, voir la
+  [datasheet](../datasheet.md#6-limites-connues))
 
 ## Model Card Authors
 

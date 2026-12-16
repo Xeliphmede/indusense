@@ -113,8 +113,10 @@ Le gold publié n'est pas modifié : ces étapes sont rejouées à chaque exécu
 - **Pas de zone tampon entre les parties** : la cible des dernières heures du train regarde dans la validation
   (24 h × 15 machines pour la cible 1-24 h, 36 h pour la cible 12-36 h). L'effet est faible, mais le gold du
   projet, lui, a une zone tampon ([`gold.md`](gold.md)).
-- **`temp_zscore_machine` et `pressure_zscore_machine`** : leur mode de calcul n'est pas documenté. S'ils
-  utilisent la moyenne de toute la période de la machine, ils voient le futur. À vérifier auprès du formateur.
+- **`temp_zscore_machine` et `pressure_zscore_machine`** : leur mode de calcul n'est pas documenté par le jeu, mais
+  a été retrouvé le 16/12/2026 : écart à la moyenne de la machine, divisé par son écart-type, tous deux calculés **sur le
+  `train` seul** ; la pression est plafonnée à ±10 (160 lignes). Pas de fuite depuis la validation ou le test. Dans le
+  `train` lui-même, la moyenne couvre toute la période : une ligne y tient compte des mois suivants.
 - **Incidents en série** : un incident est souvent suivi d'un autre dans les 24 h ; les variables d'incidents
   dominent les modèles.
 - **Saisonnalité** : un an de données ; la validation et le test (février à juin) sont plus frais que le train.

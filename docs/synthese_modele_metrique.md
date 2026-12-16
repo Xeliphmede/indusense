@@ -127,7 +127,7 @@ Seuil 0,322, fixé au F2 maximal sur la validation, appliqué une seule fois au 
 
 À budget égal, le modèle divise par deux les pannes ratées. Viser 95 % demanderait environ 6,4 inspections par
 machine et par semaine : le seuil est à choisir avec l'atelier ([tableau de
-compromis](model_cards/xgboost_24h.md#4-résultats)).
+compromis](model_cards/xgboost_24h.md#results)).
 
 ## 8. Limites
 
